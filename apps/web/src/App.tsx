@@ -8,6 +8,7 @@ import { usePath } from "./router.tsx";
 import { fetchMe, fetchToday, type Me, type Today } from "./server.ts";
 import { countPageViews } from "./analytics.ts";
 import { rememberAccount } from "./theme.ts";
+import { WorldRound } from "./world/WorldRound.tsx";
 
 function Hero({ title, subtitle }: { readonly title: React.ReactNode; readonly subtitle: string }) {
   return (
@@ -90,6 +91,21 @@ function Page({
           subtitle="Every puzzle you have finished, and how long your streak is."
         />
         <ScoresPage me={me} />
+      </>
+    );
+  }
+  if (path === "/world") {
+    return (
+      <>
+        <Hero
+          title={
+            <>
+              Around the <span className="gradient-text">World</span>
+            </>
+          }
+          subtitle="Bark is thinking of a city somewhere on Earth. You get twenty yes-or-no questions, and the globe follows your answers."
+        />
+        <WorldRound />
       </>
     );
   }

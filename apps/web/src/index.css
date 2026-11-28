@@ -337,6 +337,21 @@ body {
   fill: var(--color-line);
 }
 
+/* The world round's globe: square, and as wide as the card allows. */
+.globe-frame {
+  display: grid;
+  width: 100%;
+  max-width: 26rem;
+  aspect-ratio: 1;
+  margin: 0 auto 1rem;
+  place-items: center;
+}
+.globe {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 @keyframes pop {
   from {
     opacity: 0;

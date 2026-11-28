@@ -27,17 +27,21 @@ export function Link({
   className,
   children,
   onNavigate,
+  "aria-current": current,
 }: {
   readonly to: string;
   readonly className?: string;
   readonly children: ReactNode;
   /** Runs on any click, for example to close the menu the link is in. */
   readonly onNavigate?: () => void;
+  /** Marks the link for the page you are on. */
+  readonly "aria-current"?: "page";
 }) {
   return (
     <a
       href={to}
       className={className}
+      aria-current={current}
       onClick={(event) => {
         onNavigate?.();
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
