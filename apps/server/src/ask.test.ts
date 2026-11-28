@@ -114,6 +114,24 @@ await test("the judge sends earlier answers only once there are some", async () 
   );
 });
 
+await test("a world place gets no campus notes, even one named like part of CMU", async () => {
+  const bodies: string[] = [];
+  const fakeFetch: typeof fetch = (_input, init) => {
+    bodies.push(typeof init?.body === "string" ? init.body : "");
+    return Promise.resolve(Response.json({ answers: { answer: { probabilities: { yes: 1 } } } }));
+  };
+  const judge = jevJudge("https://gateway.test", "k", fakeFetch);
+  const mall = {
+    name: "the National Mall",
+    aliases: ["national mall"],
+    facts: ["In Washington, D.C."],
+  };
+  await judge(mall, "is it on the mall");
+  await judge({ ...mall, world: true }, "is it on the mall");
+  assert.match(bodies[0] ?? "", /Doherty Hall/u);
+  assert.match(bodies[1] ?? "", /"campus_notes":\[\]/u);
+});
+
 await test("the judge tries once more after a dropped connection or a busy gateway", async () => {
   let calls = 0;
   const flaky: typeof fetch = () => {

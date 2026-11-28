@@ -47,6 +47,7 @@ export function secretOfPuzzle(puzzle: Puzzle): Secret {
     name: puzzle.name,
     aliases: puzzle.aliases,
     facts: puzzle.game === "world" ? [...puzzle.facts, ...WORLD_RULES] : puzzle.facts,
+    world: puzzle.game === "world",
   };
 }
 

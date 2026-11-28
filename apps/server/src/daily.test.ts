@@ -54,6 +54,7 @@ await test("Bark is reminded of what he already told this player", async () => {
   const puzzle = { day: "2026-11-18", ...FENCE };
   const fresh = {
     id: "g",
+    game: "campus" as const,
     day: puzzle.day,
     userId: null,
     turns: [],

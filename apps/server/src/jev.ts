@@ -101,7 +101,7 @@ export function jevJudge(baseUrl: string, apiKey: string, fetchFn: typeof fetch 
     const res = await sendWithRetry({
       secret: { name: secret.name, facts: secret.facts },
       player_question: question,
-      campus_notes: campusNotes(secret, question),
+      campus_notes: secret.world === true ? [] : campusNotes(secret, question),
       ...(earlier.length > 0 && { earlier_answers: earlier }),
     });
     if (!res.ok) {

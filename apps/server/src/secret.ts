@@ -5,6 +5,8 @@ export interface Secret {
   readonly aliases: readonly string[];
   /** What the judge answers from, alongside common knowledge. Never sent to the player. */
   readonly facts: readonly string[];
+  /** Somewhere in the world rather than at CMU, so the judge gets no campus notes: "the Mall" there is not CMU's Mall. */
+  readonly world?: boolean;
 }
 
 /**
