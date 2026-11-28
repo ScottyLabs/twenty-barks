@@ -1,98 +1,36 @@
-// Which part of the world a question is about, so the globe can zoom there when Bark says yes.
+// Which part of the world a question is about, so the globe can zoom there when Bark says yes and grey it out when he says no.
+import { AREAS, NICKNAMES, STATE_NICKNAMES, US_AREAS, type View } from "./places.ts";
 
-/** Where the globe looks: a centre in degrees [longitude, latitude], and roughly how many degrees across to show. */
-export interface View {
-  readonly center: readonly [number, number];
-  readonly span: number;
+export type { View } from "./places.ts";
+
+/** How specific a region is: 0 hemisphere, 1 continent, 2 area, 3 country or US region, 4 US state. A yes only moves the globe to something at least as specific as where it already is. */
+export type Level = 0 | 1 | 2 | 3 | 4;
+
+/** One outline on the map: a country on the world map, or a state on the US map. */
+export interface Shape {
+  readonly kind: "country" | "state";
+  readonly name: string;
 }
-
-/** How specific a region is. A yes only moves the globe to something at least as specific as where it already is. */
-export type Level = 0 | 1 | 2 | 3;
-const HEMISPHERE: Level = 0;
-const CONTINENT: Level = 1;
-const AREA: Level = 2;
-const COUNTRY: Level = 3;
 
 export interface Region {
   readonly label: string;
   readonly level: Level;
-  /** The country's name on the world map, to highlight it; null for continents and areas. */
-  readonly country: string | null;
-  /** Where to look, or null to work it out from the country's shape. */
+  /** The outlines to highlight; none for continents and wider areas, which are only looked at. */
+  readonly shapes: readonly Shape[];
+  /** Where to look, or null to fit the view to the shapes. */
   readonly view: View | null;
+  /** Inside the United States, so US-only names like "the East Coast" make sense after it. */
+  readonly us: boolean;
 }
 
-const area = (label: string, level: Level, center: [number, number], span: number): Region => ({
-  label,
-  level,
-  country: null,
-  view: { center, span },
-});
+/** A name a question might use. Some only count once the player is narrowing down the United States, like Georgia (also a country) or the East Coast (Australia has one too). */
+interface Name {
+  readonly name: string;
+  readonly region: Region;
+  readonly needsUs: boolean;
+}
 
-/** Continents, hemispheres, and well-known areas, by the names players use. */
-const AREAS: Readonly<Record<string, Region>> = {
-  "northern hemisphere": area("the Northern Hemisphere", HEMISPHERE, [0, 50], 180),
-  "southern hemisphere": area("the Southern Hemisphere", HEMISPHERE, [0, -50], 180),
-  "eastern hemisphere": area("the Eastern Hemisphere", HEMISPHERE, [80, 10], 180),
-  "western hemisphere": area("the Western Hemisphere", HEMISPHERE, [-80, 10], 180),
-  "the americas": area("the Americas", HEMISPHERE, [-80, 10], 150),
-  "north america": area("North America", CONTINENT, [-100, 45], 70),
-  "south america": area("South America", CONTINENT, [-60, -18], 60),
-  "latin america": area("Latin America", CONTINENT, [-75, -5], 75),
-  europe: area("Europe", CONTINENT, [15, 52], 42),
-  africa: area("Africa", CONTINENT, [20, 3], 75),
-  asia: area("Asia", CONTINENT, [90, 35], 85),
-  oceania: area("Oceania", CONTINENT, [145, -25], 60),
-  "central america": area("Central America", AREA, [-86, 14], 22),
-  caribbean: area("the Caribbean", AREA, [-73, 18], 25),
-  "middle east": area("the Middle East", AREA, [45, 28], 32),
-  "east asia": area("East Asia", AREA, [118, 35], 40),
-  "south asia": area("South Asia", AREA, [80, 22], 32),
-  "southeast asia": area("Southeast Asia", AREA, [112, 8], 38),
-  "central asia": area("Central Asia", AREA, [65, 42], 32),
-  scandinavia: area("Scandinavia", AREA, [15, 63], 22),
-  "western europe": area("Western Europe", AREA, [3, 48], 22),
-  "eastern europe": area("Eastern Europe", AREA, [28, 50], 28),
-  "southern europe": area("Southern Europe", AREA, [15, 41], 26),
-  mediterranean: area("the Mediterranean", AREA, [16, 38], 32),
-  "north africa": area("North Africa", AREA, [12, 27], 40),
-  "west africa": area("West Africa", AREA, [-3, 12], 30),
-  "east africa": area("East Africa", AREA, [37, 0], 30),
-  "southern africa": area("Southern Africa", AREA, [24, -25], 30),
-};
-
-/** Other names players use for countries, mapped to the world map's names. */
-const NICKNAMES: Readonly<Record<string, string>> = {
-  america: "United States of America",
-  usa: "United States of America",
-  "united states": "United States of America",
-  "the states": "United States of America",
-  uk: "United Kingdom",
-  britain: "United Kingdom",
-  "great britain": "United Kingdom",
-  england: "United Kingdom",
-  scotland: "United Kingdom",
-  wales: "United Kingdom",
-  holland: "Netherlands",
-  "the netherlands": "Netherlands",
-  korea: "South Korea",
-  "czech republic": "Czechia",
-  uae: "United Arab Emirates",
-  emirates: "United Arab Emirates",
-  "ivory coast": "Côte d'Ivoire",
-  "dominican republic": "Dominican Rep.",
-  "central african republic": "Central African Rep.",
-  "democratic republic of the congo": "Dem. Rep. Congo",
-  drc: "Dem. Rep. Congo",
-  bosnia: "Bosnia and Herz.",
-  "south sudan": "S. Sudan",
-  "north macedonia": "Macedonia",
-  persia: "Iran",
-  burma: "Myanmar",
-  swaziland: "eSwatini",
-  eswatini: "eSwatini",
-};
-
+const USA = "United States of America";
 /** The contiguous United States: Alaska and Hawaii would pull the centre into Canada. */
 const LOWER_48: View = { center: [-98, 39], span: 36 };
 
@@ -107,47 +45,108 @@ export function plainWords(text: string): string {
 }
 
 function countryRegion(country: string): Region {
-  const usa = country === "United States of America";
+  const usa = country === USA;
   return {
     label: usa ? "the United States" : country,
-    level: COUNTRY,
-    country,
+    level: 3,
+    shapes: [{ kind: "country", name: country }],
     view: usa ? LOWER_48 : null,
+    us: usa,
   };
 }
 
-/** Every name a question might use, longest first, so "south america" wins over "america". */
-export function gazetteer(countries: readonly string[]): readonly [string, Region][] {
-  const names = new Map<string, Region>();
-  for (const country of countries) {
-    names.set(plainWords(country).trim(), countryRegion(country));
-  }
+const stateRegion = (state: string): Region => ({
+  label: state,
+  level: 4,
+  shapes: [{ kind: "state", name: state }],
+  view: null,
+  us: true,
+});
+
+function countryNames(countries: readonly string[]): Name[] {
+  const names = countries.map((country) => ({
+    name: plainWords(country).trim(),
+    region: countryRegion(country),
+    needsUs: false,
+  }));
   for (const [nickname, country] of Object.entries(NICKNAMES)) {
     if (countries.includes(country)) {
-      names.set(nickname, countryRegion(country));
+      names.push({ name: nickname, region: countryRegion(country), needsUs: false });
     }
   }
-  for (const [name, region] of Object.entries(AREAS)) {
-    names.set(name, region);
-  }
-  const sorted = [...names];
-  sorted.sort(([a], [b]) => b.length - a.length);
-  return sorted;
+  return names;
 }
 
-/** The region a question names, if any. */
-export function regionIn(question: string, names: readonly [string, Region][]): Region | null {
-  const words = plainWords(question);
-  for (const [name, region] of names) {
-    if (name !== "" && words.includes(` ${name} `)) {
-      return region;
+function stateNames(states: readonly string[], countries: readonly string[]): Name[] {
+  const plainCountries = new Set(countries.map((country) => plainWords(country).trim()));
+  const names = states.map((state) => {
+    const name = plainWords(state).trim();
+    return { name, region: stateRegion(state), needsUs: plainCountries.has(name) };
+  });
+  for (const [nickname, state] of Object.entries(STATE_NICKNAMES)) {
+    if (states.includes(state)) {
+      names.push({ name: nickname, region: stateRegion(state), needsUs: false });
     }
   }
-  return null;
+  for (const [name, area] of Object.entries(US_AREAS)) {
+    const shapes = area.states
+      .filter((state) => states.includes(state))
+      .map((state) => ({ kind: "state" as const, name: state }));
+    names.push({
+      name,
+      region: { label: area.label, level: 3, shapes, view: null, us: true },
+      needsUs: true,
+    });
+  }
+  return names;
 }
 
-export interface Asked {
+function areaNames(): Name[] {
+  return Object.entries(AREAS).map(([name, area]) => ({
+    name,
+    region: { label: area.label, level: area.level, shapes: [], view: area.view, us: false },
+    needsUs: false,
+  }));
+}
+
+/** Every name a question might use, longest first so "south america" wins over "america", and US-only readings first among equals. */
+export function gazetteer(
+  countries: readonly string[],
+  states: readonly string[] = [],
+): readonly Name[] {
+  const names = [...stateNames(states, countries), ...countryNames(countries), ...areaNames()];
+  names.sort((a, b) => b.name.length - a.name.length || Number(b.needsUs) - Number(a.needsUs));
+  return names;
+}
+
+/** Words that make a question about part of a place, so a no to it rules nothing out: "the south of America". */
+const QUALIFIERS =
+  /\b(north|south|east|west|central|northern|southern|eastern|western|northeast|northwest|southeast|southwest|coast|coastal|part|side|half|corner|border|outside)\b/u;
+const MENTIONS_US = / (america|usa|united states|the states|us|u s) /u;
+
+export interface Match {
   readonly region: Region | null;
+  /** The question is about only part of the region, or somewhere relative to it. */
+  readonly qualified: boolean;
+}
+
+/**
+ * The region a question names, if any. `focus` is where the player has narrowed things down to so far, which settles names like Georgia.
+ */
+export function regionIn(question: string, names: readonly Name[], focus: Region | null): Match {
+  const words = plainWords(question);
+  const inUs = focus?.us === true || MENTIONS_US.test(words);
+  const found = names.find(
+    (entry) => entry.name !== "" && words.includes(` ${entry.name} `) && (inUs || !entry.needsUs),
+  );
+  if (found === undefined) {
+    return { region: null, qualified: false };
+  }
+  const rest = words.replace(` ${found.name} `, " ");
+  return { region: found.region, qualified: QUALIFIERS.test(rest) };
+}
+
+export interface Asked extends Match {
   readonly verdict: "yes" | "no" | "sortof" | "correct";
 }
 
@@ -166,11 +165,9 @@ export function focusOf(turns: readonly Asked[]): Region | null {
   return focus;
 }
 
-/** Countries Bark said no to, to grey out. */
-export function ruledOut(turns: readonly Asked[]): string[] {
+/** Outlines Bark said no to, to grey out. A no to only part of a place, or to somewhere near it, rules none of it out. */
+export function ruledOut(turns: readonly Asked[]): Shape[] {
   return turns.flatMap((turn) =>
-    turn.verdict === "no" && turn.region?.country !== null && turn.region?.country !== undefined
-      ? [turn.region.country]
-      : [],
+    turn.verdict === "no" && !turn.qualified && turn.region !== null ? turn.region.shapes : [],
   );
 }

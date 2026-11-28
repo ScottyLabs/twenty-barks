@@ -24,6 +24,7 @@
     "three": "npm:three@^0.187.0",
     "topojson-client": "npm:topojson-client@^3.1.0",
     "topojson-specification": "npm:@types/topojson-specification@^1.0.5",
+    "us-atlas": "npm:us-atlas@^3.0.1",
     "vite": "npm:vite@^7.1.7",
     "world-atlas": "npm:world-atlas@^2.0.2"
   },

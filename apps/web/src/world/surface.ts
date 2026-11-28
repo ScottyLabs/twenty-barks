@@ -53,8 +53,8 @@ const FRAGMENT = `
     vec4 picture = texture2D(dayMap, vUv);
     vec3 ground = picture.rgb * (0.02 + 1.3 * max(facing, 0.0));
     vec3 view = normalize(cameraPosition - vWorld);
-    float glint = pow(max(dot(normal, normalize(sunDirection + view)), 0.0), 60.0);
-    ground += vec3(0.6, 0.7, 0.85) * texture2D(waterMap, planet).r * glint * 0.7 * daylight;
+    float glint = pow(max(dot(normal, normalize(sunDirection + view)), 0.0), 140.0);
+    ground += vec3(0.6, 0.7, 0.85) * texture2D(waterMap, planet).r * glint * 0.35 * smoothstep(0.1, 0.5, facing);
     // Faint moonlight, so the land is still just visible at night.
     ground += picture.rgb * (0.06 + 0.06 * isPatch) * (1.0 - daylight) * vec3(0.75, 0.85, 1.0);
     vec3 glow = hasLights > 0.5 ? texture2D(lightsMap, vUv).rgb : texture2D(nightMap, planet).rgb;

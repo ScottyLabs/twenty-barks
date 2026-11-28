@@ -15,17 +15,16 @@ import { askWorld, newWorld, type WorldView } from "./api.ts";
 import { type Atlas, useAtlas } from "./atlas.ts";
 import { DETAIL_CREDIT } from "./detail.ts";
 import { Space } from "./Space.tsx";
-import { focusOf, gazetteer, type Region, regionIn, ruledOut } from "./regions.ts";
+import { focusOf, gazetteer, type Match, regionIn, ruledOut } from "./regions.ts";
 
 const HELLO: Speech = {
   verdict: null,
   text: "I'm thinking of a city somewhere in the world. Ask me anything!",
 };
 
-interface Turn {
+interface Turn extends Match {
   readonly asked: string;
   readonly verdict: Verdict;
-  readonly region: Region | null;
 }
 
 function Over({
@@ -75,9 +74,23 @@ const REPEAT = "You already asked that one. No bone used.";
 /** Every place name a question might use, once the map has loaded. */
 function useNames(atlas: Atlas | null) {
   return useMemo(
-    () => gazetteer(atlas?.countries.map((country) => country.properties.name) ?? []),
+    () =>
+      gazetteer(
+        atlas?.countries.map((country) => country.properties.name) ?? [],
+        atlas?.states.map((state) => state.properties.name) ?? [],
+      ),
     [atlas],
   );
+}
+
+/** A new turn, with the region its question names, read in light of where earlier answers have narrowed things to. */
+function turnOf(
+  asked: string,
+  verdict: Verdict,
+  names: ReturnType<typeof gazetteer>,
+  before: readonly Turn[],
+): Turn {
+  return { asked, verdict, ...regionIn(asked, names, focusOf(before)) };
 }
 
 function useWorld(atlas: Atlas | null) {
@@ -123,7 +136,7 @@ function useWorld(atlas: Atlas | null) {
         say({ verdict: null, text: heard.reply }, "sortof");
         return;
       }
-      setTurns((before) => [...before, { asked, verdict, region: regionIn(asked, names) }]);
+      setTurns((before) => [...before, turnOf(asked, verdict, names, before)]);
       say({ verdict, text: heard.reply }, moodFor(verdict));
     });
   };

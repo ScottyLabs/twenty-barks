@@ -1,15 +1,15 @@
 import { type RefObject, useEffect, useRef } from "react";
-import { type Atlas, viewFor } from "./atlas.ts";
+import { type Atlas, featureOf, viewFor } from "./atlas.ts";
 import { createEarth, type EarthScene, type Rings } from "./earth.ts";
-import type { Region } from "./regions.ts";
+import type { Region, Shape } from "./regions.ts";
 
-/** A country's outline rings, as [longitude, latitude] points. */
-function ringsOf(atlas: Atlas, name: string | null): Rings {
-  const shape = atlas.countries.find((country) => country.properties.name === name);
-  if (shape === undefined) {
+/** An outline's rings, as [longitude, latitude] points. */
+function ringsOf(atlas: Atlas, shape: Shape): Rings {
+  const found = featureOf(atlas, shape);
+  if (found === undefined) {
     return [];
   }
-  const { geometry } = shape;
+  const { geometry } = found;
   const polygons =
     geometry.type === "Polygon"
       ? [geometry.coordinates]
@@ -80,7 +80,7 @@ function launch(element: HTMLCanvasElement, earth: RefObject<EarthScene | null>)
 export interface SpaceProps {
   readonly atlas: Atlas | null;
   readonly focus: Region | null;
-  readonly ruledOut: readonly string[];
+  readonly ruledOut: readonly Shape[];
   readonly pin: readonly [number, number] | null;
 }
 
@@ -102,8 +102,8 @@ export function Space({ atlas, focus, ruledOut, pin }: SpaceProps) {
     scene.setTarget(focus === null || atlas === null ? null : viewFor(focus, atlas));
     if (atlas !== null) {
       scene.setOutlines(
-        ringsOf(atlas, focus?.country ?? null),
-        ruledOut.map((name) => ringsOf(atlas, name)),
+        (focus?.shapes ?? []).flatMap((shape) => ringsOf(atlas, shape)),
+        ruledOut.map((shape) => ringsOf(atlas, shape)),
       );
     }
   }, [atlas, focus, ruledOut, pin]);

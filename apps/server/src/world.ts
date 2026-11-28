@@ -9,12 +9,15 @@ export interface Place {
   readonly lon: number;
   /** Extra names a winning guess may use, lowercase ASCII. The name itself is always one. */
   readonly also?: readonly string[];
+  /** For a city in the United States, its state. */
+  readonly state?: string;
 }
 
 /** Well-known cities, spread over every inhabited continent. Countries use the world map's names, so the page can highlight them. */
 export const PLACES: readonly Place[] = [
   {
     name: "New York City",
+    state: "New York",
     country: "United States",
     continent: "North America",
     lat: 40.71,
@@ -23,6 +26,7 @@ export const PLACES: readonly Place[] = [
   },
   {
     name: "Los Angeles",
+    state: "California",
     country: "United States",
     continent: "North America",
     lat: 34.05,
@@ -30,6 +34,7 @@ export const PLACES: readonly Place[] = [
   },
   {
     name: "Chicago",
+    state: "Illinois",
     country: "United States",
     continent: "North America",
     lat: 41.88,
@@ -37,6 +42,7 @@ export const PLACES: readonly Place[] = [
   },
   {
     name: "Pittsburgh",
+    state: "Pennsylvania",
     country: "United States",
     continent: "North America",
     lat: 40.44,
@@ -44,6 +50,7 @@ export const PLACES: readonly Place[] = [
   },
   {
     name: "San Francisco",
+    state: "California",
     country: "United States",
     continent: "North America",
     lat: 37.77,
@@ -51,6 +58,7 @@ export const PLACES: readonly Place[] = [
   },
   {
     name: "Honolulu",
+    state: "Hawaii",
     country: "United States",
     continent: "North America",
     lat: 21.31,
@@ -156,8 +164,10 @@ export function secretOf(place: Place): Secret {
     name: `${place.name}, ${place.country}`,
     aliases: [name, ...(place.also ?? [])],
     facts: [
-      `${place.name} is a city in ${place.country}, on the continent of ${place.continent}.`,
-      `It is at about ${degrees(place.lat, "N", "S")}, ${degrees(place.lon, "E", "W")}.`,
+      `${place.name} is a city in ${place.state === undefined ? "" : `the state of ${place.state}, `}${place.country}, on the continent of ${place.continent}.`,
+      `It is at about ${degrees(place.lat, "N", "S")}, ${degrees(place.lon, "E", "W")}, in the ${place.lat >= 0 ? "Northern" : "Southern"} Hemisphere and the ${place.lon >= 0 ? "Eastern" : "Western"} Hemisphere.`,
+      // The globe reads "America" as the United States, so Bark must too, or it highlights the wrong place.
+      `"America" on its own means the United States of America, as most people use it, so "is it in America?" is yes only for a city in the United States. "The Americas" means North, Central, and South America together.`,
       "The player is trying to name this city. Naming only its country, region, or continent is not the city itself.",
       "Answer questions about its geography, climate, culture, history, and landmarks from common knowledge.",
     ],
