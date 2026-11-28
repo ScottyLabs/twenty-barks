@@ -5,7 +5,6 @@ import {
   fetchToday,
   gameOf,
   type GameView,
-  num,
   sendJson,
   str,
   TODAY,
@@ -19,13 +18,10 @@ export interface Revealed {
   readonly lon: number;
 }
 
-/**
- * A round as the server last described it: the day's place, or a practice city when no place is set for today.
- */
+/** Today's round as the server last described it. */
 export interface WorldView {
-  /** The day of a daily round, or null for practice. */
-  readonly day: string | null;
-  /** What the server knows the round by: the daily game's id (null before the first question), or practice's sealed token. */
+  readonly day: string;
+  /** The game's id, or null before the first question. */
   readonly handle: string | null;
   readonly questionsLeft: number;
   readonly finished: boolean;
@@ -61,27 +57,6 @@ function remember(id: string): void {
   }
 }
 
-function practiceOf(body: unknown): WorldView | null {
-  const token = str(at(body, "token"));
-  if (token === null) {
-    return null;
-  }
-  const place = at(body, "place");
-  const name = str(at(place, "name"));
-  const country = str(at(place, "country"));
-  return {
-    day: null,
-    handle: token,
-    questionsLeft: num(at(body, "questionsLeft")),
-    finished: at(body, "finished") === true,
-    won: at(body, "won") === true,
-    place:
-      name === null || country === null
-        ? null
-        : { name: `${name}, ${country}`, lat: num(at(place, "lat")), lon: num(at(place, "lon")) },
-  };
-}
-
 function dailyOf(day: string, game: GameView | null): WorldView {
   return {
     day,
@@ -99,22 +74,13 @@ export interface WorldToday {
   readonly turns: readonly DailyTurn[];
 }
 
-/** Today's place, or null when no place is set for today. */
-export async function fetchWorldToday(): Promise<WorldToday | null> {
+/** Today's place; "none" when no place is set for today, or null when the server cannot be reached. */
+export async function fetchWorldToday(): Promise<WorldToday | "none" | null> {
   try {
     const today = await fetchToday(carried(), "world");
     return today.puzzle
       ? { view: dailyOf(today.day, today.game), turns: today.game?.turns ?? [] }
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/** A new practice round, with a city picked at random. */
-export async function newWorld(): Promise<WorldView | null> {
-  try {
-    return practiceOf((await sendJson("/api/world/new", "POST", {})).body);
+      : "none";
   } catch {
     return null;
   }
@@ -124,10 +90,6 @@ async function send(
   view: WorldView,
   question: string,
 ): Promise<{ body: unknown; next: WorldView | null }> {
-  if (view.day === null) {
-    const { body } = await sendJson("/api/world/ask", "POST", { token: view.handle, question });
-    return { body, next: practiceOf(body) };
-  }
   const { body } = await sendJson(`${TODAY.world}/ask`, "POST", { question, gameId: view.handle });
   const game = gameOf(at(body, "game"));
   if (game !== null) {

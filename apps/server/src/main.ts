@@ -6,7 +6,6 @@ import { parseAdmins } from "./context.ts";
 import { migrate, poolDb } from "./db.ts";
 import { gatewayDrafter } from "./draft.ts";
 import { jevJudge } from "./jev.ts";
-import { PLACES, randomPlace } from "./world.ts";
 import { keycloak } from "./oidc.ts";
 import { Store } from "./store.ts";
 import { noTracking, posthogTracker } from "./track.ts";
@@ -54,15 +53,6 @@ if (oidc === null) {
 const posthogKey = readEnv("POSTHOG_KEY");
 const posthogHost = readEnv("POSTHOG_HOST") ?? "https://us.i.posthog.com";
 
-/** For trying the world round locally: WORLD_PICK names the city every round uses. Never set it in production. */
-function worldPick(name: string | null): () => number {
-  const index = PLACES.findIndex((place) => place.name.toLowerCase() === name?.toLowerCase());
-  if (name !== null && index === -1) {
-    console.warn(`WORLD_PICK=${name} is not a known city, so rounds pick at random.`);
-  }
-  return index === -1 ? randomPlace : () => index;
-}
-
 const app = createApp({
   staticDir: readEnv("STATIC_DIR"),
   pingDatabase: async () => {
@@ -82,7 +72,6 @@ const app = createApp({
   admins: parseAdmins(readEnv("ADMIN_USERS")),
   analytics: posthogKey === null ? null : { key: posthogKey, host: posthogHost },
   track: posthogKey === null ? noTracking : posthogTracker(posthogKey, posthogHost),
-  world: { pick: worldPick(readEnv("WORLD_PICK")) },
 });
 
 const quiet = readEnv("LOG_LEVEL") === "error";

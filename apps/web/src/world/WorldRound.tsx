@@ -13,7 +13,7 @@ import {
   SQUARES,
   type Verdict,
 } from "../practice.ts";
-import { askWorld, fetchWorldToday, newWorld, type WorldView } from "./api.ts";
+import { askWorld, fetchWorldToday, type WorldView } from "./api.ts";
 import { type Atlas, useAtlas } from "./atlas.ts";
 import { DETAIL_CREDIT } from "./detail.ts";
 import { Space } from "./Space.tsx";
@@ -24,9 +24,9 @@ const HELLO: Speech = {
   text: "I'm thinking of a place somewhere in the world. Ask me anything!",
 };
 
-const PRACTICE_HELLO: Speech = {
+const NO_PLACE: Speech = {
   verdict: null,
-  text: "No place today yet, so I'm thinking of a practice city. Ask me anything!",
+  text: "I haven't picked a place for today yet. Check back soon!",
 };
 
 const UNREACHABLE: Speech = {
@@ -43,9 +43,6 @@ interface Turn {
 
 /** What Bark says when a round opens: hello, or welcome back to today's place. */
 function greeting(view: WorldView, turns: readonly Turn[]): Speech {
-  if (view.day === null) {
-    return PRACTICE_HELLO;
-  }
   if (turns.length === 0) {
     return HELLO;
   }
@@ -62,22 +59,13 @@ function greeting(view: WorldView, turns: readonly Turn[]): Speech {
 function shareText(view: WorldView, turns: readonly Turn[]): string {
   const squares = turns.map((turn) => SQUARES[turn.verdict]).join("");
   const score = view.won ? `${turns.length}/${QUESTION_LIMIT}` : `X/${QUESTION_LIMIT}`;
-  return `Twenty Barks Around the World ${view.day ?? ""} ${score}\n${squares}`;
+  return `Twenty Barks Around the World ${view.day} ${score}\n${squares}`;
 }
 
-function Over({
-  view,
-  turns,
-  onPractice,
-}: {
-  readonly view: WorldView;
-  readonly turns: readonly Turn[];
-  readonly onPractice: () => void;
-}) {
+function Over({ view, turns }: { readonly view: WorldView; readonly turns: readonly Turn[] }) {
   const [copied, setCopied] = useState(false);
   const count = turns.length;
   const place = view.place?.name ?? "a mystery";
-  const daily = view.day !== null;
   return (
     <div className="flex flex-col items-center gap-3 text-center">
       <p className="text-lg font-bold">
@@ -85,26 +73,19 @@ function Over({
           ? `Found it in ${count} ${count === 1 ? "question" : "questions"}! It was ${place}.`
           : `Out of bones! It was ${place}.`}
       </p>
-      <div className="flex flex-wrap justify-center gap-2">
-        {daily && (
-          <button
-            type="button"
-            className="pill pill--solid"
-            onClick={() => {
-              void navigator.clipboard.writeText(shareText(view, turns)).then(() => {
-                setCopied(true);
-              });
-            }}
-          >
-            {copied ? "Copied!" : "Share result"}
-          </button>
-        )}
-        <button type="button" className={`pill ${daily ? "" : "pill--solid"}`} onClick={onPractice}>
-          {daily ? "Play a practice city" : "Play again"}
-        </button>
-      </div>
-      {daily && view.handle !== null && <StandingCard gameId={view.handle} kind="world" />}
-      {daily && <p className="text-sm text-muted">Come back tomorrow for a new place.</p>}
+      <button
+        type="button"
+        className="pill pill--solid"
+        onClick={() => {
+          void navigator.clipboard.writeText(shareText(view, turns)).then(() => {
+            setCopied(true);
+          });
+        }}
+      >
+        {copied ? "Copied!" : "Share result"}
+      </button>
+      {view.handle !== null && <StandingCard gameId={view.handle} kind="world" />}
+      <p className="text-sm text-muted">Come back tomorrow for a new place.</p>
     </div>
   );
 }
@@ -146,15 +127,15 @@ function useAsked(atlas: Atlas | null, turns: readonly Turn[]): readonly Asked[]
   }, [names, turns]);
 }
 
-/** Opens the tab on today's place if an admin has set one, as on the CMU tab; otherwise on a practice city. */
+/** Opens the tab on today's place, or says why there is nothing to play. */
 function useOpening(
   start: (view: WorldView, turns: readonly Turn[]) => void,
-  practice: () => void,
+  closed: (why: Speech) => void,
 ) {
   useEffect(() => {
     void fetchWorldToday().then((today) => {
-      if (today === null) {
-        practice();
+      if (today === null || today === "none") {
+        closed(today === null ? UNREACHABLE : NO_PLACE);
         return;
       }
       start(
@@ -162,7 +143,7 @@ function useOpening(
         today.turns.map((turn) => ({ asked: turn.question, verdict: turn.verdict })),
       );
     });
-    // Only on opening the tab; later practice rounds start from their button.
+    // Only on opening the tab.
     // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 }
@@ -171,21 +152,19 @@ function useWorld() {
   const [view, setView] = useState<WorldView | null>(null);
   const [turns, setTurns] = useState<readonly Turn[]>([]);
   const [thinking, setThinking] = useState(false);
+  /** Nothing to play today: no place is set, or the server cannot be reached. */
+  const [closed, setClosed] = useState(false);
   const bark = useBark();
   const { say } = bark;
-  const start = (next: WorldView | null, earlier: readonly Turn[]): void => {
+  const start = (next: WorldView, earlier: readonly Turn[]): void => {
     setView(next);
     setTurns(earlier);
-    say(next === null ? UNREACHABLE : greeting(next, earlier), next === null ? "no" : "idle");
+    say(greeting(next, earlier), "idle");
   };
-  const practice = (): void => {
-    setView(null);
-    setTurns([]);
-    void newWorld().then((fresh) => {
-      start(fresh, []);
-    });
-  };
-  useOpening(start, practice);
+  useOpening(start, (why) => {
+    setClosed(true);
+    say(why, "idle");
+  });
   const onAsk = (asked: string): void => {
     if (view === null) {
       return;
@@ -209,25 +188,24 @@ function useWorld() {
       say({ verdict, text: heard.reply }, heard.view?.won === true ? "win" : moodFor(verdict));
     });
   };
-  return { ...bark, view, turns, thinking, onAsk, practice };
+  return { ...bark, view, turns, thinking, closed, onAsk };
 }
 
 /** Bark thinks of a place anywhere in the world; the Earth turns and zooms in as the player narrows it down. */
 export function WorldRound() {
   const atlas = useAtlas();
-  const { view, turns, speech, mood, beat, thinking, onAsk, practice } = useWorld();
+  const { view, turns, speech, mood, beat, thinking, closed, onAsk } = useWorld();
   const asked = useAsked(atlas, turns);
   const place = view?.place ?? null;
   const focus = useMemo(() => focusOf(asked), [asked]);
   const out = useMemo(() => ruledOut(asked), [asked]);
   const pin = useMemo(() => (place === null ? null : ([place.lon, place.lat] as const)), [place]);
-  const daily = view?.day ?? null;
   return (
     <div className="space-page">
       <Space atlas={atlas} focus={focus} ruledOut={out} pin={pin} />
       <section className="card space-panel" aria-labelledby="world-title">
         <h1 id="world-title" className="eyebrow">
-          Around the world &middot; {daily ?? "Practice"}
+          Around the world{view === null ? "" : ` \u00B7 ${view.day}`}
         </h1>
         <p className="text-sm text-muted">
           Bark is thinking of a place somewhere on Earth: a city or a famous landmark. You get
@@ -237,19 +215,22 @@ export function WorldRound() {
           <BarkDog key={beat} mood={mood} className="stage__dog" />
           <Bubble key={`bubble-${beat}`} speech={speech} />
         </div>
-        {view?.finished === true ? (
-          <Over view={view} turns={turns} onPractice={practice} />
-        ) : (
+        {view?.finished === true && <Over view={view} turns={turns} />}
+        {!closed && view?.finished !== true && (
           <AskForm maxLength={MAX_QUESTION_LENGTH} busy={thinking || view === null} onAsk={onAsk} />
         )}
-        <Log
-          rows={turns.map((turn) => ({
-            key: turn.asked,
-            asked: turn.asked,
-            verdict: turn.verdict,
-          }))}
-        />
-        <Bones left={view?.questionsLeft ?? QUESTION_LIMIT} />
+        {!closed && (
+          <>
+            <Log
+              rows={turns.map((turn) => ({
+                key: turn.asked,
+                asked: turn.asked,
+                verdict: turn.verdict,
+              }))}
+            />
+            <Bones left={view?.questionsLeft ?? QUESTION_LIMIT} />
+          </>
+        )}
         <p className="text-xs text-faint">
           Imagery: NASA Blue Marble and Black Marble; {DETAIL_CREDIT}.
         </p>

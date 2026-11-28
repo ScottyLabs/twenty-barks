@@ -8,7 +8,6 @@ import type { Oidc } from "./oidc.ts";
 import { addAdmin } from "./routes/admin.ts";
 import { type Analytics, addAuth } from "./routes/auth.ts";
 import { addGame, clientOf } from "./routes/game.ts";
-import { addWorld, type WorldOptions } from "./routes/world.ts";
 import { PRACTICE } from "./secret.ts";
 import { serveWebApp } from "./static.ts";
 import type { Store } from "./store.ts";
@@ -38,8 +37,6 @@ export interface AppOptions {
   /** Questions allowed per client per minute. */
   readonly questionsPerMinute?: number;
   readonly now?: () => Date;
-  /** Overrides for the world round, for tests. */
-  readonly world?: Pick<WorldOptions, "key" | "pick">;
 }
 
 function addPractice(app: Hono<AppEnv>, judge: Judge | null, limit: RateLimit): void {
@@ -105,7 +102,6 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     now: options.now ?? (() => new Date()),
     track: options.track ?? noTracking,
   });
-  addWorld(app, { judge, limit, ...options.world });
   addAdmin(app, { store, judge, drafter: options.drafter ?? null, admins });
 
   app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));

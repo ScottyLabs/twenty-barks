@@ -2,7 +2,6 @@ import { decide, normalize, type Reply } from "./ask.ts";
 import type { Judge } from "./jev.ts";
 import type { Secret } from "./secret.ts";
 import type { Game, HistoryRow, Puzzle } from "./store.ts";
-import { WORLD_RULES } from "./world.ts";
 
 export const QUESTION_LIMIT = 20;
 /** Puzzles change at midnight on campus. */
@@ -34,6 +33,13 @@ export interface GameView {
   /** Where a world answer is, once the game is over, for the globe to fly to. */
   readonly place: { readonly name: string; readonly lat: number; readonly lon: number } | null;
 }
+
+/** How every world answer is judged, on top of the facts an admin wrote. */
+const WORLD_RULES: readonly string[] = [
+  // The globe reads "America" as the United States, so Bark must too, or it highlights the wrong place.
+  `"America" on its own means the United States of America, as most people use it, so "is it in America?" is yes only for a place in the United States. "The Americas" means North, Central, and South America together.`,
+  "Answer questions about its geography, climate, culture, history, and landmarks from common knowledge.",
+];
 
 /** What Jev judges a puzzle from. World puzzles also get the rules every world answer is judged by. */
 export function secretOfPuzzle(puzzle: Puzzle): Secret {
