@@ -382,6 +382,11 @@ body {
   flex-direction: column;
   padding: 0 1rem 1.5rem;
 }
+/* Over the see-through panel, a solid body would show as a grey patch; nothing is behind him there to hide. */
+.space-panel .bark__fill {
+  fill: none;
+  stroke: none;
+}
 .space-panel {
   max-width: 34rem;
   margin: 62dvh auto 0;

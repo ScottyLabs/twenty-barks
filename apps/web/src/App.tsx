@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { carriedGame, DailyRound } from "./components/DailyRound.tsx";
 import { Header } from "./components/Header.tsx";
 import { PracticeRound } from "./components/PracticeRound.tsx";
@@ -15,8 +15,9 @@ const WorldRound = lazy(() =>
 );
 
 /** Marks the page as set in space while the World tab is open, which keeps it dark. */
+/** Switches the page into space before the browser paints, so changing tabs never flashes the other look. */
 function useSpace(space: boolean): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (space) {
       document.documentElement.dataset.space = "";
     } else {
@@ -148,7 +149,7 @@ export function App() {
         </main>
       )}
       <footer className="hairline-t">
-        <p className="mx-auto max-w-5xl px-4 py-6 text-sm text-muted sm:px-8">
+        <p className="mx-auto max-w-5xl px-4 py-6 text-center text-sm text-muted sm:px-8">
           Made with treats and {"\u2764\uFE0F"} by Krish Saxena at{" "}
           <a href="https://scottylabs.org">ScottyLabs</a>
         </p>

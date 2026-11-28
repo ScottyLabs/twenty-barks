@@ -29,6 +29,8 @@
                 : "light";
           document.documentElement.dataset.theme = look;
         } catch (e) {}
+        // The World tab is set in space, as src/App.tsx sets it; doing it here too stops a light flash on load.
+        if (location.pathname === "/world") document.documentElement.dataset.space = "";
       })();
     </script>
   </head>
