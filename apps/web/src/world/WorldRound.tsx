@@ -13,7 +13,7 @@ import {
 } from "../practice.ts";
 import { askWorld, newWorld, type WorldView } from "./api.ts";
 import { type Atlas, useAtlas } from "./atlas.ts";
-import { Globe } from "./Globe.tsx";
+import { Space } from "./Space.tsx";
 import { focusOf, gazetteer, type Region, regionIn, ruledOut } from "./regions.ts";
 
 const HELLO: Speech = {
@@ -129,41 +129,43 @@ function useWorld(atlas: Atlas | null) {
   return { ...bark, view, turns, thinking, onAsk, again };
 }
 
-/** Bark thinks of a city anywhere in the world; the globe zooms in as the player narrows it down. */
+/** Bark thinks of a city anywhere in the world; the Earth turns and zooms in as the player narrows it down. */
 export function WorldRound() {
   const atlas = useAtlas();
   const { view, turns, speech, mood, beat, thinking, onAsk, again } = useWorld(atlas);
   const place = view?.place ?? null;
+  const focus = useMemo(() => focusOf(turns), [turns]);
+  const out = useMemo(() => ruledOut(turns), [turns]);
+  const pin = useMemo(() => (place === null ? null : ([place.lon, place.lat] as const)), [place]);
   return (
-    <section className="card" aria-labelledby="world-title">
-      <h2 id="world-title" className="eyebrow">
-        Around the world
-      </h2>
-      <div className="globe-frame">
-        {atlas === null ? (
-          <p className="text-muted">Spinning up the globe...</p>
+    <div className="space-page">
+      <Space atlas={atlas} focus={focus} ruledOut={out} pin={pin} />
+      <section className="card space-panel" aria-labelledby="world-title">
+        <h1 id="world-title" className="eyebrow">
+          Twenty Barks &middot; Around the world
+        </h1>
+        <p className="text-sm text-muted">
+          Bark is thinking of a city somewhere on Earth. You get twenty yes-or-no questions, and the
+          globe follows your answers.
+        </p>
+        <div className="stage">
+          <BarkDog key={beat} mood={mood} className="stage__dog" />
+          <Bubble key={`bubble-${beat}`} speech={speech} />
+        </div>
+        {view?.finished === true ? (
+          <Over view={view} count={turns.length} onAgain={again} />
         ) : (
-          <Globe
-            atlas={atlas}
-            focus={focusOf(turns)}
-            ruledOut={ruledOut(turns)}
-            pin={place === null ? null : [place.lon, place.lat]}
-          />
+          <AskForm maxLength={MAX_QUESTION_LENGTH} busy={thinking || view === null} onAsk={onAsk} />
         )}
-      </div>
-      <div className="stage">
-        <BarkDog key={beat} mood={mood} className="stage__dog" />
-        <Bubble key={`bubble-${beat}`} speech={speech} />
-      </div>
-      {view?.finished === true ? (
-        <Over view={view} count={turns.length} onAgain={again} />
-      ) : (
-        <AskForm maxLength={MAX_QUESTION_LENGTH} busy={thinking || view === null} onAsk={onAsk} />
-      )}
-      <Log
-        rows={turns.map((turn) => ({ key: turn.asked, asked: turn.asked, verdict: turn.verdict }))}
-      />
-      <Bones left={view?.questionsLeft ?? QUESTION_LIMIT} />
-    </section>
+        <Log
+          rows={turns.map((turn) => ({
+            key: turn.asked,
+            asked: turn.asked,
+            verdict: turn.verdict,
+          }))}
+        />
+        <Bones left={view?.questionsLeft ?? QUESTION_LIMIT} />
+      </section>
+    </div>
   );
 }

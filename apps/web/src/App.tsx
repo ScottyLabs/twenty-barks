@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { carriedGame, DailyRound } from "./components/DailyRound.tsx";
 import { Header } from "./components/Header.tsx";
 import { PracticeRound } from "./components/PracticeRound.tsx";
@@ -8,7 +8,22 @@ import { usePath } from "./router.tsx";
 import { fetchMe, fetchToday, type Me, type Today } from "./server.ts";
 import { countPageViews } from "./analytics.ts";
 import { rememberAccount } from "./theme.ts";
-import { WorldRound } from "./world/WorldRound.tsx";
+
+// The World tab brings in three.js and the Earth's pictures, so it loads only when opened.
+const WorldRound = lazy(() =>
+  import("./world/WorldRound.tsx").then((module) => ({ default: module.WorldRound })),
+);
+
+/** Marks the page as set in space while the World tab is open, which keeps it dark. */
+function useSpace(space: boolean): void {
+  useEffect(() => {
+    if (space) {
+      document.documentElement.dataset.space = "";
+    } else {
+      delete document.documentElement.dataset.space;
+    }
+  }, [space]);
+}
 
 function Hero({ title, subtitle }: { readonly title: React.ReactNode; readonly subtitle: string }) {
   return (
@@ -94,21 +109,6 @@ function Page({
       </>
     );
   }
-  if (path === "/world") {
-    return (
-      <>
-        <Hero
-          title={
-            <>
-              Around the <span className="gradient-text">World</span>
-            </>
-          }
-          subtitle="Bark is thinking of a city somewhere on Earth. You get twenty yes-or-no questions, and the globe follows your answers."
-        />
-        <WorldRound />
-      </>
-    );
-  }
   if (path === "/admin") {
     return (
       <>
@@ -124,17 +124,29 @@ export function App() {
   const path = usePath();
   const { me, today, refresh } = useSession();
   const wide = path === "/admin";
+  const space = path === "/world";
+  useSpace(space);
   return (
     <div className="flex min-h-dvh flex-col">
-      <div className="glow" aria-hidden="true" />
+      {!space && <div className="glow" aria-hidden="true" />}
       <Header me={me} path={path} onChange={refresh} />
-      <main className="flex flex-1 flex-col gap-16 pb-16">
-        <div
-          className={`mx-auto flex w-full ${wide ? "max-w-5xl" : "max-w-3xl"} flex-col items-center gap-8 px-4 pt-12 text-center sm:pt-16`}
-        >
-          <Page path={path} me={me} today={today} />
-        </div>
-      </main>
+      {space ? (
+        <main className="flex flex-1 flex-col">
+          <Suspense
+            fallback={<p className="p-8 text-center text-muted">Launching into orbit...</p>}
+          >
+            <WorldRound />
+          </Suspense>
+        </main>
+      ) : (
+        <main className="flex flex-1 flex-col gap-16 pb-16">
+          <div
+            className={`mx-auto flex w-full ${wide ? "max-w-5xl" : "max-w-3xl"} flex-col items-center gap-8 px-4 pt-12 text-center sm:pt-16`}
+          >
+            <Page path={path} me={me} today={today} />
+          </div>
+        </main>
+      )}
       <footer className="hairline-t">
         <p className="mx-auto max-w-5xl px-4 py-6 text-sm text-muted sm:px-8">
           Made with treats and {"\u2764\uFE0F"} by Krish Saxena at{" "}

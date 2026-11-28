@@ -35,7 +35,9 @@ html {
 }
 
 /* Dark mode: the same ink on paper, turned over. Set on <html> by src/theme.ts, and by index.html before the first paint. */
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+/* The World tab is set in space, so it is always dark. */
+:root[data-space] {
   color-scheme: dark;
   --color-paper: #0c0c10;
   --color-ink: #f2f2f5;
@@ -337,19 +339,80 @@ body {
   fill: var(--color-line);
 }
 
-/* The world round's globe: square, and as wide as the card allows. */
-.globe-frame {
-  display: grid;
-  width: 100%;
-  max-width: 26rem;
-  aspect-ratio: 1;
-  margin: 0 auto 1rem;
-  place-items: center;
+/* The World tab: stars, then the title, then the Earth, all fixed behind the page. */
+.space {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
 }
-.globe {
-  display: block;
+.space__stars,
+.space__earth {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+}
+.space__stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+/* On a phone the planet is wider than the words, so "Twenty" peeks out above it and "Barks" below. */
+.space__title {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 50vw;
+  margin: 0;
+  color: #fff;
+  font-size: 19vw;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  opacity: 0.94;
+  white-space: nowrap;
+}
+.space-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 0 1rem 1.5rem;
+}
+.space-panel {
+  max-width: 34rem;
+  margin: 62dvh auto 0;
+  background: rgb(10 10 14 / 0.72);
+  backdrop-filter: blur(14px);
+  text-align: center;
+}
+@media (min-width: 640px) {
+  .space__title {
+    flex-direction: row;
+    gap: 0.25em;
+    font-size: 13vw;
+  }
+}
+@media (min-width: 1024px) {
+  .space__stage {
+    right: 32rem;
+  }
+  .space__title {
+    flex-direction: row;
+    gap: 0.25em;
+    font-size: clamp(3.5rem, 10.5vw, 13rem);
+  }
+  .space-page {
+    align-items: flex-end;
+    padding: 1.5rem;
+  }
+  .space-panel {
+    width: 30rem;
+    margin: 0;
+  }
 }
 
 @keyframes pop {
