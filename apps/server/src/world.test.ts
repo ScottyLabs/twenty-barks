@@ -6,9 +6,11 @@ import { newWorldKey, open, PLACES, seal, secretOf } from "./world.ts";
 
 const PARIS = PLACES.findIndex((place) => place.name === "Paris");
 
-/** Says yes to everything, and reads any mention of Paris as the winning guess. */
+const BUENOS_AIRES = PLACES.findIndex((place) => place.name === "Buenos Aires");
+
+/** Says yes to everything, and reads anything that looks like naming a city as the winning guess. */
 const judge: Judge = (_secret, question) =>
-  Promise.resolve(odds({ yes: 1, guessed: /paris/iu.test(question) ? 0.95 : 0 }));
+  Promise.resolve(odds({ yes: 1, guessed: /paris|buenos/iu.test(question) ? 0.95 : 0 }));
 
 const post = (body: unknown) => ({
   method: "POST",
@@ -16,8 +18,8 @@ const post = (body: unknown) => ({
   body: JSON.stringify(body),
 });
 
-async function world() {
-  const { app } = await testApp({ judge, world: { pick: () => PARIS } });
+async function world(place = PARIS) {
+  const { app } = await testApp({ judge, world: { pick: () => place } });
   const start = (await (await app.request("/api/world/new", post({}))).json()) as unknown;
   const ask = async (token: unknown, question: string) => {
     const res = await app.request("/api/world/ask", post({ token, question }));
@@ -61,6 +63,13 @@ await test("a new round hides the place until it is won", async () => {
   assert.equal(at(won.body, "finished"), true);
   assert.equal(at(won.body, "place", "name"), "Paris");
   assert.equal((await ask(at(won.body, "token"), "is it big")).status, 409);
+});
+
+await test("a misspelled city still wins", async () => {
+  const { start, ask } = await world(BUENOS_AIRES);
+  const won = await ask(at(start, "token"), "is it buenos aries");
+  assert.equal(at(won.body, "verdict"), "correct");
+  assert.equal(at(won.body, "won"), true);
 });
 
 await test("twenty questions end the round and reveal the place", async () => {
