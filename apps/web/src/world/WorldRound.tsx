@@ -13,6 +13,7 @@ import {
 } from "../practice.ts";
 import { askWorld, newWorld, type WorldView } from "./api.ts";
 import { type Atlas, useAtlas } from "./atlas.ts";
+import { DETAIL_CREDIT } from "./detail.ts";
 import { Space } from "./Space.tsx";
 import { focusOf, gazetteer, type Region, regionIn, ruledOut } from "./regions.ts";
 
@@ -165,6 +166,9 @@ export function WorldRound() {
           }))}
         />
         <Bones left={view?.questionsLeft ?? QUESTION_LIMIT} />
+        <p className="text-xs text-faint">
+          Imagery: NASA Blue Marble and Black Marble; {DETAIL_CREDIT}.
+        </p>
       </section>
     </div>
   );

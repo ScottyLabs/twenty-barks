@@ -1,9 +1,7 @@
-// The realistic Earth on the World tab: NASA's Blue Marble with clouds and an atmosphere, lit from one side so the far edge falls into night.
+// The realistic Earth on the World tab, lit by the real sun for the current moment, with city lights on the night side.
 // Plain three.js, kept out of React: the page hands it where to look, and it animates there on its own.
 import {
-  AdditiveBlending,
   AmbientLight,
-  BackSide,
   BufferGeometry,
   Color,
   DirectionalLight,
@@ -12,58 +10,29 @@ import {
   LineLoop,
   Mesh,
   MeshBasicMaterial,
-  MeshPhongMaterial,
   PerspectiveCamera,
   Scene,
-  ShaderMaterial,
   SphereGeometry,
-  SRGBColorSpace,
-  TextureLoader,
+  Vector3,
   WebGLRenderer,
 } from "three";
-import {
-  type Camera,
-  FOV,
-  PANEL_SHIFT,
-  REST_LATITUDE,
-  step,
-  SUN,
-  toVector,
-  WHOLE,
-} from "./camera.ts";
+import { type Camera, FOV, PANEL_SHIFT, REST_LATITUDE, step, toVector, WHOLE } from "./camera.ts";
+import { atmosphere, clouds, ground, loadMaps, type Maps } from "./parts.ts";
+import { type DetailLayer, detailLayer } from "./patch.ts";
 import type { View } from "./regions.ts";
+import { subsolarPoint } from "./sun.ts";
 
 /** A country's outline, as rings of [longitude, latitude] points. */
 export type Rings = readonly (readonly (readonly [number, number])[])[];
 
-/** A soft blue rim: brightest at the edge of the planet, fading outward. */
-function atmosphere(): Mesh {
-  const material = new ShaderMaterial({
-    vertexShader: `
-      varying vec3 vNormal;
-      void main() {
-        vNormal = normalize(normalMatrix * normal);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `
-      varying vec3 vNormal;
-      void main() {
-        float rim = pow(0.72 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 4.0);
-        gl_FragColor = vec4(0.32, 0.58, 1.0, 1.0) * rim;
-      }`,
-    side: BackSide,
-    blending: AdditiveBlending,
-    transparent: true,
-    depthWrite: false,
-  });
-  return new Mesh(new SphereGeometry(1.13, 64, 64), material);
-}
+/** How close the camera goes when the answer is revealed: about 65km of ground top to bottom, enough for a whole city. */
+const CITY_SPAN = 0.6;
 
 function outline(rings: Rings, colour: string, opacity: number): Group {
   const group = new Group();
   const material = new LineBasicMaterial({ color: new Color(colour), transparent: true, opacity });
   for (const ring of rings) {
-    const points = ring.map(([lon, lat]) => toVector(lat, lon, 1.004));
+    const points = ring.map(([lon, lat]) => toVector(lat, lon, 1.0004));
     group.add(new LineLoop(new BufferGeometry().setFromPoints(points), material));
   }
   return group;
@@ -93,52 +62,9 @@ export interface EarthScene {
   setTarget: (view: View | null) => void;
   /** The country Bark said yes to, and the ones he said no to. */
   setOutlines: (focus: Rings, ruledOut: readonly Rings[]) => void;
-  /** The answer, once revealed, as [longitude, latitude]. */
+  /** The answer, once revealed, as [longitude, latitude]; the camera flies down to it. */
   setPin: (pin: readonly [number, number] | null) => void;
   dispose: () => void;
-}
-
-function textures(renderer: WebGLRenderer) {
-  const loader = new TextureLoader();
-  const load = (path: string) => {
-    const texture = loader.load(path);
-    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    return texture;
-  };
-  const day = load("/world/earth.jpg");
-  day.colorSpace = SRGBColorSpace;
-  return {
-    day,
-    bump: load("/world/bump.jpg"),
-    water: load("/world/water.jpg"),
-    clouds: load("/world/clouds.jpg"),
-  };
-}
-
-function planet(renderer: WebGLRenderer) {
-  const maps = textures(renderer);
-  const earth = new Mesh(
-    new SphereGeometry(1, 128, 128),
-    new MeshPhongMaterial({
-      map: maps.day,
-      bumpMap: maps.bump,
-      bumpScale: 4,
-      specularMap: maps.water,
-      specular: new Color(0x3a4a66),
-      shininess: 18,
-    }),
-  );
-  const clouds = new Mesh(
-    new SphereGeometry(1.006, 128, 128),
-    new MeshPhongMaterial({
-      color: 0xffffff,
-      alphaMap: maps.clouds,
-      transparent: true,
-      opacity: 0.85,
-      depthWrite: false,
-    }),
-  );
-  return { earth, clouds, maps };
 }
 
 interface Parts {
@@ -146,28 +72,49 @@ interface Parts {
   readonly scene: Scene;
   readonly camera: PerspectiveCamera;
   readonly sun: DirectionalLight;
-  readonly clouds: Mesh;
+  readonly sunDirection: { value: Vector3 };
+  readonly clouds: ReturnType<typeof clouds>;
+  readonly air: Mesh;
   readonly lines: Group;
   readonly pin: Mesh;
-  readonly maps: ReturnType<typeof textures>;
+  readonly maps: Maps;
+  readonly detail: DetailLayer;
 }
 
 function build(canvas: HTMLCanvasElement): Parts {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+  // Logarithmic depth keeps the ground, the sharp patch, and the outlines apart even from 20km up.
+  const renderer = new WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: true,
+    logarithmicDepthBuffer: true,
+  });
   renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1));
   const scene = new Scene();
-  const camera = new PerspectiveCamera(FOV, 1, 0.01, 100);
-  const sun = new DirectionalLight(0xffffff, 3);
-  const { earth, clouds, maps } = planet(renderer);
+  const camera = new PerspectiveCamera(FOV, 1, 0.000_1, 100);
+  const sun = new DirectionalLight(0xffffff, 2.6);
+  const sunDirection = { value: new Vector3(1, 0, 0) };
+  const maps = loadMaps(renderer);
+  const sky = clouds(maps);
+  const air = atmosphere();
   const lines = new Group();
   const pin = new Mesh(
-    new SphereGeometry(0.014, 16, 16),
+    new SphereGeometry(0.012, 24, 24),
     new MeshBasicMaterial({ color: 0xff4d6d }),
   );
   pin.visible = false;
-  scene.add(sun, new AmbientLight(0xffffff, 0.06), earth, clouds, atmosphere(), lines, pin);
-  return { renderer, scene, camera, sun, clouds, lines, pin, maps };
+  scene.add(
+    sun,
+    new AmbientLight(0xffffff, 0.04),
+    ground(maps, sunDirection),
+    sky,
+    air,
+    lines,
+    pin,
+  );
+  const detail = detailLayer(scene, maps, sunDirection);
+  return { renderer, scene, camera, sun, sunDirection, clouds: sky, air, lines, pin, maps, detail };
 }
 
 /** Sizes the drawing to the canvas. On wide screens the game panel covers the right, so the planet sits centred in what is left. */
@@ -184,19 +131,37 @@ function frame(parts: Parts, canvas: HTMLCanvasElement, wide: boolean): void {
   camera.updateProjectionMatrix();
 }
 
-/** Points the camera, and keeps the sun up and to the viewer's left wherever they look, so the right edge is always in night. */
-function aim(parts: Parts, view: Camera): void {
-  const { camera, sun } = parts;
+/** Puts the sun where it really is right now, so day and night fall where they do outside. */
+function placeSun(parts: Parts, now: Date): void {
+  const under = subsolarPoint(now);
+  parts.sunDirection.value.copy(toVector(under.lat, under.lon, 1));
+  parts.sun.position.copy(parts.sunDirection.value).multiplyScalar(10);
+}
+
+/** Points the camera, and thins the clouds and air as it nears the ground, since it passes through them. */
+function aim(parts: Parts, view: Camera, now: number, still: boolean): void {
+  const { camera } = parts;
   camera.position.copy(toVector(view.lat, view.lon, view.distance));
   camera.lookAt(0, 0, 0);
-  sun.position.copy(SUN).applyQuaternion(camera.quaternion);
+  const height = view.distance - 1;
+  parts.clouds.material.opacity = 0.85 * Math.min(1, Math.max(0, (height - 0.04) / 0.4));
+  parts.clouds.visible = parts.clouds.material.opacity > 0.01;
+  parts.air.visible = view.distance > 1.16;
+  const pulse = still ? 1 : 1 + 0.25 * Math.sin(now / 250);
+  parts.pin.scale.setScalar(Math.min(1, Math.max(0.005, height / 2.5)) * pulse);
 }
 
 function controls(parts: Parts, state: { target: View | null }): Omit<EarthScene, "dispose"> {
   const { lines, pin } = parts;
+  const look = (view: View | null): void => {
+    state.target = view;
+    parts.detail.want(view);
+  };
   return {
     setTarget: (target) => {
-      state.target = target;
+      if (!pin.visible) {
+        look(target);
+      }
     },
     setOutlines: (focus, ruledOut) => {
       disposeGroup(lines);
@@ -208,7 +173,8 @@ function controls(parts: Parts, state: { target: View | null }): Omit<EarthScene
     setPin: (at) => {
       pin.visible = at !== null;
       if (at !== null) {
-        pin.position.copy(toVector(at[1], at[0], 1.012));
+        pin.position.copy(toVector(at[1], at[0], 1.000_2));
+        look({ center: [at[0], at[1]], span: CITY_SPAN });
       }
     },
   };
@@ -218,18 +184,19 @@ function controls(parts: Parts, state: { target: View | null }): Omit<EarthScene
 export function createEarth(canvas: HTMLCanvasElement): EarthScene {
   const parts = build(canvas);
   const state = { target: null as View | null, request: 0, last: performance.now() };
-  let view: Camera = { lat: REST_LATITUDE, lon: 10, distance: WHOLE };
+  let view: Camera = { lat: REST_LATITUDE, lon: -40, distance: WHOLE };
   const still = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const wide = globalThis.matchMedia("(min-width: 1024px)");
   const tick = (now: number): void => {
     const seconds = Math.min(0.1, (now - state.last) / 1000);
     state.last = now;
     frame(parts, canvas, wide.matches);
+    placeSun(parts, new Date());
     view = step(view, state.target, parts.camera.aspect, seconds, still);
-    aim(parts, view);
+    aim(parts, view, now, still);
+    parts.detail.update(seconds);
     if (!still) {
-      parts.clouds.rotation.y += seconds * 0.006;
-      parts.pin.scale.setScalar(1 + 0.25 * Math.sin(now / 250));
+      parts.clouds.rotation.y += seconds * 0.004;
     }
     parts.renderer.render(parts.scene, parts.camera);
     state.request = requestAnimationFrame(tick);
@@ -239,8 +206,10 @@ export function createEarth(canvas: HTMLCanvasElement): EarthScene {
     ...controls(parts, state),
     dispose: () => {
       cancelAnimationFrame(state.request);
+      parts.detail.dispose();
       disposeGroup(parts.lines);
-      for (const texture of Object.values(parts.maps)) {
+      const { day, night, water, clouds: cloudMap } = parts.maps;
+      for (const texture of [day, night, water, cloudMap]) {
         texture.dispose();
       }
       parts.scene.traverse(disposeGeometry);

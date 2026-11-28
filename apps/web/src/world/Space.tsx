@@ -97,9 +97,9 @@ export function Space({ atlas, focus, ruledOut, pin }: SpaceProps) {
     if (scene === null) {
       return;
     }
-    const looking = pin === null ? null : { center: [pin[0], pin[1]] as const, span: 14 };
-    scene.setTarget(looking ?? (focus === null || atlas === null ? null : viewFor(focus, atlas)));
+    // The pin first: once it is set, the camera stays on the answer whatever the round's focus.
     scene.setPin(pin);
+    scene.setTarget(focus === null || atlas === null ? null : viewFor(focus, atlas));
     if (atlas !== null) {
       scene.setOutlines(
         ringsOf(atlas, focus?.country ?? null),

@@ -16,12 +16,11 @@ export const FOV = 35;
 const HALF_FOV = Math.tan(((FOV / 2) * Math.PI) / 180);
 /** Distance that shows the whole planet, filling most of the screen. */
 export const WHOLE = 5.8;
-const CLOSEST = 1.18;
+/** About 20km above the ground, close enough to see a city's streets and rivers. */
+const CLOSEST = 1.003;
 /** Half the game panel's width on wide screens, in CSS pixels: 16rem. Keep in step with .space__stage in index.css. */
 export const PANEL_SHIFT = 256;
 const SPIN_DEGREES_PER_SECOND = 5;
-/** Where the sun is, in the viewer's frame: left, a little up, and a little behind the planet. */
-export const SUN = new Vector3(-1, 0.35, 0.25).normalize().multiplyScalar(10);
 export const REST_LATITUDE = 15;
 
 export interface Camera {
@@ -56,7 +55,7 @@ export function step(
     };
   }
   const turn = ((((target.center[0] - camera.lon) % 360) + 540) % 360) - 180;
-  const lat = Math.max(-75, Math.min(75, target.center[1]));
+  const lat = Math.max(-80, Math.min(80, target.center[1]));
   const distance = distanceFor(target.span, aspect);
   return {
     lon: camera.lon + turn * k,
