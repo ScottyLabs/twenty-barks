@@ -26,7 +26,7 @@ const HELLO: Speech = {
 
 const NO_PLACE: Speech = {
   verdict: null,
-  text: "I haven't picked a place for today yet. Check back soon!",
+  text: "There's no place today.",
 };
 
 const UNREACHABLE: Speech = {
@@ -207,10 +207,12 @@ export function WorldRound() {
         <h1 id="world-title" className="eyebrow">
           Around the world{view === null ? "" : ` \u00B7 ${view.day}`}
         </h1>
-        <p className="text-sm text-muted">
-          Bark is thinking of a place somewhere on Earth: a city or a famous landmark. You get
-          twenty yes-or-no questions, and the globe follows your answers.
-        </p>
+        {!closed && (
+          <p className="text-sm text-muted">
+            Bark is thinking of a place somewhere on Earth: a city or a famous landmark. You get
+            twenty yes-or-no questions, and the globe follows your answers.
+          </p>
+        )}
         <div className="stage">
           <BarkDog key={beat} mood={mood} className="stage__dog" />
           <Bubble key={`bubble-${beat}`} speech={speech} />
