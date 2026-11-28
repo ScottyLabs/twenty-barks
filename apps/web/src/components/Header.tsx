@@ -25,22 +25,17 @@ function Account({
 
 /** The two games: the daily CMU puzzle, and Bark's trip around the world. */
 const GAMES = [
-  { to: "/", label: "Campus" },
+  { to: "/", label: "CMU" },
   { to: "/world", label: "World" },
 ] as const;
 
 function GameTabs({ path }: { readonly path: string }) {
   return (
-    <nav className="flex items-center gap-1" aria-label="Games">
+    <nav className="tabs" aria-label="Games">
       {GAMES.map((game) => {
         const here = path === game.to;
         return (
-          <Link
-            key={game.to}
-            to={game.to}
-            className={`pill pill--small ${here ? "pill--solid" : ""}`}
-            aria-current={here ? "page" : undefined}
-          >
+          <Link key={game.to} to={game.to} className="tab" aria-current={here ? "page" : undefined}>
             {game.label}
           </Link>
         );
@@ -60,12 +55,14 @@ export function Header({
 }) {
   return (
     <header className="hairline-b">
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
-        <Link to="/" className="flex items-center gap-2 font-medium">
-          <Mark className="h-6 w-7" />
-          <span className="hidden sm:inline">ScottyLabs</span>
-        </Link>
-        <GameTabs path={path} />
+      <div className="mx-auto flex h-14 max-w-5xl items-stretch justify-between gap-3 px-4 sm:px-8">
+        <div className="flex items-stretch gap-5 sm:gap-8">
+          <Link to="/" className="flex items-center gap-2 font-medium">
+            <Mark className="h-6 w-7" />
+            <span className="hidden sm:inline">ScottyLabs</span>
+          </Link>
+          <GameTabs path={path} />
+        </div>
         <nav className="flex items-center gap-2 text-sm sm:gap-3" aria-label="Account">
           <ThemeToggle />
           {me !== null && <Account me={me} path={path} onChange={onChange} />}

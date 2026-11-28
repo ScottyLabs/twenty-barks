@@ -157,6 +157,13 @@ function degrees(value: number, positive: string, negative: string): string {
   return `${Math.abs(value).toFixed(1)}° ${value >= 0 ? positive : negative}`;
 }
 
+/** How every world answer is judged, whether a random city or the day's puzzle. */
+export const WORLD_RULES: readonly string[] = [
+  // The globe reads "America" as the United States, so Bark must too, or it highlights the wrong place.
+  `"America" on its own means the United States of America, as most people use it, so "is it in America?" is yes only for a place in the United States. "The Americas" means North, Central, and South America together.`,
+  "Answer questions about its geography, climate, culture, history, and landmarks from common knowledge.",
+];
+
 /** What Jev judges from: the city, where it is, and that the player is naming a city. */
 export function secretOf(place: Place): Secret {
   const name = place.name.toLowerCase();
@@ -166,10 +173,8 @@ export function secretOf(place: Place): Secret {
     facts: [
       `${place.name} is a city in ${place.state === undefined ? "" : `the state of ${place.state}, `}${place.country}, on the continent of ${place.continent}.`,
       `It is at about ${degrees(place.lat, "N", "S")}, ${degrees(place.lon, "E", "W")}, in the ${place.lat >= 0 ? "Northern" : "Southern"} Hemisphere and the ${place.lon >= 0 ? "Eastern" : "Western"} Hemisphere.`,
-      // The globe reads "America" as the United States, so Bark must too, or it highlights the wrong place.
-      `"America" on its own means the United States of America, as most people use it, so "is it in America?" is yes only for a city in the United States. "The Americas" means North, Central, and South America together.`,
       "The player is trying to name this city. Naming only its country, region, or continent is not the city itself.",
-      "Answer questions about its geography, climate, culture, history, and landmarks from common knowledge.",
+      ...WORLD_RULES,
     ],
   };
 }

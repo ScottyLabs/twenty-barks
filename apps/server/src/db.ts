@@ -59,6 +59,17 @@ const MIGRATIONS: readonly string[] = [
    create unique index games_one_per_user_per_day on games (user_id, day) where user_id is not null;`,
   `alter table users add column theme text not null default 'system'
      check (theme in ('system', 'light', 'dark'));`,
+  // Puzzles and games belong to one of the two games, so each has its own puzzle a day. World puzzles say where they are.
+  `alter table games drop constraint games_day_fkey;
+   alter table puzzles drop constraint puzzles_pkey;
+   alter table puzzles add column game text not null default 'campus' check (game in ('campus', 'world'));
+   alter table puzzles add column lat double precision;
+   alter table puzzles add column lon double precision;
+   alter table puzzles add primary key (game, day);
+   alter table games add column game text not null default 'campus' check (game in ('campus', 'world'));
+   alter table games add foreign key (game, day) references puzzles (game, day) on delete cascade;
+   drop index games_one_per_user_per_day;
+   create unique index games_one_per_user_per_day on games (user_id, game, day) where user_id is not null;`,
 ];
 
 export async function migrate(db: Db): Promise<void> {

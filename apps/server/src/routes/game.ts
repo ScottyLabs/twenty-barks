@@ -4,7 +4,7 @@ import { type AppContext, type AppEnv, jsonBody, stringField } from "../context.
 import { campusDay, LOST_SCORE, play, scoreOf, standingOf, statsOf, viewOf } from "../game.ts";
 import type { Judge } from "../jev.ts";
 import type { RateLimit } from "../limit.ts";
-import type { Game, Puzzle, Store, User } from "../store.ts";
+import type { Game, Kind, Puzzle, Store, User } from "../store.ts";
 import { eventsFor, type Track } from "../track.ts";
 
 export interface GameOptions {
@@ -26,15 +26,16 @@ export function clientOf(c: AppContext): string {
 async function currentGame(
   store: Store,
   user: User | null,
-  day: string,
+  puzzle: Puzzle,
   carried: string | null,
 ): Promise<Game | null> {
-  const mine = user === null ? null : await store.userGame(user.id, day);
+  const { game: kind, day } = puzzle;
+  const mine = user === null ? null : await store.userGame(user.id, kind, day);
   if (mine !== null) {
     return mine;
   }
   const held = carried === null ? null : await store.game(carried);
-  if (held === null || held.day !== day || held.userId !== null) {
+  if (held === null || held.game !== kind || held.day !== day || held.userId !== null) {
     return null;
   }
   if (user === null) {
@@ -45,14 +46,17 @@ async function currentGame(
   return claimed;
 }
 
-function today(options: GameOptions): Promise<Puzzle | null> {
-  return options.store.puzzle(campusDay(options.now()));
+function today(options: GameOptions, kind: Kind): Promise<Puzzle | null> {
+  return options.store.puzzle(kind, campusDay(options.now()));
 }
 
-function addAsk(app: Hono<AppEnv>, options: GameOptions): void {
-  app.post("/api/today/ask", async (c) => {
+/** Where each game's daily routes live. */
+const BASE: Readonly<Record<Kind, string>> = { campus: "/api/today", world: "/api/world/today" };
+
+function addAsk(app: Hono<AppEnv>, options: GameOptions, kind: Kind): void {
+  app.post(`${BASE[kind]}/ask`, async (c) => {
     const { judge, store } = options;
-    const puzzle = await today(options);
+    const puzzle = await today(options, kind);
     if (judge === null || puzzle === null) {
       return c.json({ error: "There is no puzzle today" }, 404);
     }
@@ -66,8 +70,8 @@ function addAsk(app: Hono<AppEnv>, options: GameOptions): void {
     }
     const user = c.get("user");
     const game =
-      (await currentGame(store, user, puzzle.day, stringField(body, "gameId"))) ??
-      (await store.createGame(puzzle.day, user?.id ?? null));
+      (await currentGame(store, user, puzzle, stringField(body, "gameId"))) ??
+      (await store.createGame(kind, puzzle.day, user?.id ?? null));
     if (game.finished) {
       return c.json({ error: "This game is over", game: viewOf(game, puzzle) }, 409);
     }
@@ -87,16 +91,17 @@ function addAsk(app: Hono<AppEnv>, options: GameOptions): void {
   });
 }
 
-export function addGame(app: Hono<AppEnv>, options: GameOptions): void {
-  app.get("/api/today", async (c) => {
-    const puzzle = await today(options);
+/** One game's daily puzzle: what today holds, asking, and how a finished game stands. */
+function addDaily(app: Hono<AppEnv>, options: GameOptions, kind: Kind): void {
+  app.get(BASE[kind], async (c) => {
+    const puzzle = await today(options, kind);
     if (puzzle === null) {
       return c.json({ day: campusDay(options.now()), puzzle: false, game: null });
     }
     const game = await currentGame(
       options.store,
       c.get("user"),
-      puzzle.day,
+      puzzle,
       c.req.query("game") ?? null,
     );
     return c.json({
@@ -106,21 +111,26 @@ export function addGame(app: Hono<AppEnv>, options: GameOptions): void {
     });
   });
 
-  addAsk(app, options);
+  addAsk(app, options, kind);
 
   // How a finished game compares with everyone else's today. Only for the game's own player, once it is over.
-  app.get("/api/today/standing", async (c) => {
-    const puzzle = await today(options);
+  app.get(`${BASE[kind]}/standing`, async (c) => {
+    const puzzle = await today(options, kind);
     const game =
       puzzle === null
         ? null
-        : await currentGame(options.store, c.get("user"), puzzle.day, c.req.query("game") ?? null);
+        : await currentGame(options.store, c.get("user"), puzzle, c.req.query("game") ?? null);
     if (game === null || !game.finished) {
       return c.json({ error: "Finish today's game first" }, 404);
     }
-    const scores = await options.store.dayScores(game.day, LOST_SCORE);
+    const scores = await options.store.dayScores(kind, game.day, LOST_SCORE);
     return c.json(standingOf(scores, scoreOf(game)));
   });
+}
+
+export function addGame(app: Hono<AppEnv>, options: GameOptions): void {
+  addDaily(app, options, "campus");
+  addDaily(app, options, "world");
 
   app.get("/api/me/scores", async (c) => {
     const user = c.get("user");

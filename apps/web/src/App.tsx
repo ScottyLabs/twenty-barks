@@ -14,8 +14,7 @@ const WorldRound = lazy(() =>
   import("./world/WorldRound.tsx").then((module) => ({ default: module.WorldRound })),
 );
 
-/** Marks the page as set in space while the World tab is open, which keeps it dark. */
-/** Switches the page into space before the browser paints, so changing tabs never flashes the other look. */
+/** Marks the page as set in space while the World tab is open, which keeps it dark. It switches before the browser paints, so changing tabs never flashes the other look. */
 function useSpace(space: boolean): void {
   useLayoutEffect(() => {
     if (space) {

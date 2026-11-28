@@ -1,9 +1,18 @@
 import type { Hono } from "hono";
 import { decide, MAX_QUESTION_LENGTH } from "../ask.ts";
-import { type AppEnv, isAdmin, jsonBody, stringField, stringList } from "../context.ts";
+import {
+  type AppContext,
+  type AppEnv,
+  field,
+  isAdmin,
+  jsonBody,
+  stringField,
+  stringList,
+} from "../context.ts";
 import type { Drafter, PuzzleDraft } from "../draft.ts";
+import { secretOfPuzzle } from "../game.ts";
 import type { Judge } from "../jev.ts";
-import type { Puzzle, Store } from "../store.ts";
+import type { Kind, Puzzle, Store } from "../store.ts";
 
 export interface AdminOptions {
   readonly store: Store;
@@ -12,12 +21,15 @@ export interface AdminOptions {
   readonly admins: ReadonlySet<string>;
 }
 
+/** Which game an admin request is about: ?game=world, or the campus game. */
+const kindOf = (c: AppContext): Kind => (c.req.query("game") === "world" ? "world" : "campus");
+
 /** Each draft question asked of Jev against the draft's facts, so an admin sees how it will play. */
-async function tryQuestions(judge: Judge | null, draft: PuzzleDraft) {
+async function tryQuestions(judge: Judge | null, kind: Kind, draft: PuzzleDraft) {
   if (judge === null) {
     return [];
   }
-  const secret = { name: draft.name, aliases: draft.aliases, facts: draft.facts };
+  const secret = secretOfPuzzle({ ...draft, game: kind, day: "", lat: null, lon: null });
   const results = await Promise.allSettled(
     draft.questions.map(async (question) => ({
       question,
@@ -36,10 +48,11 @@ function addDraft(app: Hono<AppEnv>, options: AdminOptions): void {
     const body = await jsonBody(c);
     const thing = (stringField(body, "thing") ?? "").trim().slice(0, 120);
     const notes = (stringField(body, "notes") ?? "").trim().slice(0, 1000);
-    const past = (await options.store.puzzles()).map((puzzle) => puzzle.name);
+    const kind = kindOf(c);
+    const past = (await options.store.puzzles(kind)).map((puzzle) => puzzle.name);
     try {
-      const draft = await options.drafter({ thing, notes, past });
-      return c.json({ draft, tried: await tryQuestions(options.judge, draft) });
+      const draft = await options.drafter({ game: kind, thing, notes, past });
+      return c.json({ draft, tried: await tryQuestions(options.judge, kind, draft) });
     } catch (error) {
       console.error("draft failed:", error instanceof Error ? error.message : error);
       return c.json({ error: "The AI could not draft a puzzle. Try again?" }, 502);
@@ -51,8 +64,17 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const MAX_FACTS = 40;
 const MAX_FACT_LENGTH = 400;
 
+/** A number in the body within [-limit, limit], or null. */
+function coordinate(body: unknown, key: string, limit: number): number | null {
+  const value = field(body, key);
+  const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof number === "number" && Number.isFinite(number) && Math.abs(number) <= limit
+    ? number
+    : null;
+}
+
 /** A puzzle from an admin's form, or the reason it will not do. */
-function readPuzzle(day: string, body: unknown): Puzzle | string {
+function readPuzzle(game: Kind, day: string, body: unknown): Puzzle | string {
   const name = stringField(body, "name")?.trim() ?? "";
   const aliases = (stringList(body, "aliases") ?? []).map((alias) => alias.toLowerCase());
   const facts = stringList(body, "facts") ?? [];
@@ -72,7 +94,15 @@ function readPuzzle(day: string, body: unknown): Puzzle | string {
   ) {
     return `Add between 1 and ${MAX_FACTS} facts, each up to ${MAX_FACT_LENGTH} characters`;
   }
-  return { day, name, aliases, facts };
+  if (game === "campus") {
+    return { game, day, name, aliases, facts, lat: null, lon: null };
+  }
+  const lat = coordinate(body, "lat", 90);
+  const lon = coordinate(body, "lon", 180);
+  if (lat === null || lon === null) {
+    return "Give where it is: a latitude from -90 to 90 and a longitude from -180 to 180";
+  }
+  return { game, day, name, aliases, facts, lat, lon };
 }
 
 export function addAdmin(app: Hono<AppEnv>, options: AdminOptions): void {
@@ -86,11 +116,13 @@ export function addAdmin(app: Hono<AppEnv>, options: AdminOptions): void {
 
   addDraft(app, options);
 
-  app.get("/api/admin/puzzles", async (c) => c.json({ puzzles: await options.store.puzzles() }));
+  app.get("/api/admin/puzzles", async (c) =>
+    c.json({ puzzles: await options.store.puzzles(kindOf(c)) }),
+  );
 
   app.put("/api/admin/puzzles/:day", async (c) => {
     const user = c.get("user");
-    const puzzle = readPuzzle(c.req.param("day"), await jsonBody(c));
+    const puzzle = readPuzzle(kindOf(c), c.req.param("day"), await jsonBody(c));
     if (typeof puzzle === "string" || user === null) {
       return c.json({ error: puzzle }, 400);
     }
@@ -99,14 +131,14 @@ export function addAdmin(app: Hono<AppEnv>, options: AdminOptions): void {
   });
 
   app.delete("/api/admin/puzzles/:day", async (c) => {
-    await options.store.deletePuzzle(c.req.param("day"));
+    await options.store.deletePuzzle(kindOf(c), c.req.param("day"));
     return c.body(null, 204);
   });
 
   // Try a question against a draft, to check the facts answer it the way you expect.
   app.post("/api/admin/try", async (c) => {
     const body = await jsonBody(c);
-    const draft = readPuzzle("2000-01-01", body);
+    const draft = readPuzzle(kindOf(c), "2000-01-01", body);
     const question = stringField(body, "question")?.trim() ?? "";
     if (typeof draft === "string" || question === "" || question.length > MAX_QUESTION_LENGTH) {
       return c.json({ error: typeof draft === "string" ? draft : "Ask a question" }, 400);
@@ -114,7 +146,8 @@ export function addAdmin(app: Hono<AppEnv>, options: AdminOptions): void {
     if (options.judge === null) {
       return c.json({ error: "The AI gateway is not configured" }, 503);
     }
-    const judgment = await options.judge(draft, question);
-    return c.json({ ...decide(draft, question, judgment), judgment });
+    const secret = secretOfPuzzle(draft);
+    const judgment = await options.judge(secret, question);
+    return c.json({ ...decide(secret, question, judgment), judgment });
   });
 }

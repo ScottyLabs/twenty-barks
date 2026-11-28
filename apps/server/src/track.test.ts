@@ -24,7 +24,15 @@ await test("each counted question is tracked by game, and the end says how it we
   });
   const admin = await store.upsertUser({ sub: "x", username: "x", name: null, email: null });
   await store.savePuzzle(
-    { day: "2026-11-18", name: "the Fence", aliases: ["fence"], facts: ["Painted."] },
+    {
+      game: "campus",
+      day: "2026-11-18",
+      name: "the Fence",
+      aliases: ["fence"],
+      facts: ["Painted."],
+      lat: null,
+      lon: null,
+    },
     admin.id,
   );
   const first: unknown = await (await app.request("/api/today/ask", ask("is it red?"))).json();

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { at, getJson, list } from "../server.ts";
+import { at, getJson, type Kind, list, TODAY } from "../server.ts";
 
 const numberOr = (value: unknown): number | null => (typeof value === "number" ? value : null);
 
@@ -24,11 +24,11 @@ function standingOf(body: unknown): Standing | null {
   return { players, betterThan: numberOr(at(body, "betterThan")), score, counts };
 }
 
-function useStanding(gameId: string): Standing | null {
+function useStanding(gameId: string, kind: Kind): Standing | null {
   const [standing, setStanding] = useState<Standing | null>(null);
   useEffect(() => {
     let live = true;
-    void getJson(`/api/today/standing?game=${encodeURIComponent(gameId)}`)
+    void getJson(`${TODAY[kind]}/standing?game=${encodeURIComponent(gameId)}`)
       .then(({ status, body }) => (status === 200 ? standingOf(body) : null))
       .catch(() => null)
       .then((found) => {
@@ -39,7 +39,7 @@ function useStanding(gameId: string): Standing | null {
     return () => {
       live = false;
     };
-  }, [gameId]);
+  }, [gameId, kind]);
   return standing;
 }
 
@@ -111,8 +111,14 @@ function Curve({ standing }: { readonly standing: Standing }) {
 }
 
 /** The bell curve at the end of a game: where you finished among today's players. */
-export function StandingCard({ gameId }: { readonly gameId: string }) {
-  const standing = useStanding(gameId);
+export function StandingCard({
+  gameId,
+  kind = "campus",
+}: {
+  readonly gameId: string;
+  readonly kind?: Kind;
+}) {
+  const standing = useStanding(gameId, kind);
   if (standing === null) {
     return null;
   }

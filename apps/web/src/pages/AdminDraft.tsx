@@ -1,14 +1,20 @@
 import { useState } from "react";
 import { VERDICT_LABEL } from "../components/RoundParts.tsx";
 import type { Verdict } from "../practice.ts";
-import { at, list, sendJson, str } from "../server.ts";
+import { at, type Kind, list, sendJson, str } from "../server.ts";
+import { adminPath } from "./AdminEditor.tsx";
 
 /** What the AI filled in, for the editor below to take. */
 export interface Drafted {
   readonly name: string;
   readonly aliases: string;
   readonly facts: string;
+  /** Where the AI says a world answer is, or empty. */
+  readonly lat: string;
+  readonly lon: string;
 }
+
+const coordinate = (value: unknown): string => (typeof value === "number" ? String(value) : "");
 
 interface Tried {
   readonly question: string;
@@ -65,7 +71,7 @@ function Findings({ result }: { readonly result: Result }) {
   );
 }
 
-function useDraft(onDraft: (drafted: Drafted) => void) {
+function useDraft(kind: Kind, onDraft: (drafted: Drafted) => void) {
   const [thing, setThing] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,7 +80,7 @@ function useDraft(onDraft: (drafted: Drafted) => void) {
   const run = (): void => {
     setBusy(true);
     setError("");
-    void sendJson("/api/admin/draft", "POST", { thing, notes })
+    void sendJson(adminPath("/api/admin/draft", kind), "POST", { thing, notes })
       .then(({ status, body }) => {
         const draft = at(body, "draft");
         if (status !== 200 || draft === undefined) {
@@ -85,6 +91,8 @@ function useDraft(onDraft: (drafted: Drafted) => void) {
           name: str(at(draft, "name")) ?? "",
           aliases: texts(at(draft, "aliases")).join(", "),
           facts: texts(at(draft, "facts")).join("\n"),
+          lat: coordinate(at(draft, "lat")),
+          lon: coordinate(at(draft, "lon")),
         });
         setResult({
           check: texts(at(draft, "check")),
@@ -101,9 +109,27 @@ function useDraft(onDraft: (drafted: Drafted) => void) {
   return { thing, setThing, notes, setNotes, busy, error, result, run };
 }
 
+/** What to suggest typing for each game. */
+const PLACEHOLDERS: Readonly<Record<Kind, { thing: string; notes: string }>> = {
+  campus: {
+    thing: "What should it be? Leave empty for a suggestion",
+    notes: "Notes for the AI (optional), e.g. mention it moved in 2024",
+  },
+  world: {
+    thing: "A city or famous place? Leave empty for a suggestion",
+    notes: "Notes for the AI (optional), e.g. somewhere in Africa",
+  },
+};
+
 /** Drafts a puzzle with AI when pressed. It fills in the form; nothing is saved until you press Save. */
-export function DraftPanel({ onDraft }: { readonly onDraft: (drafted: Drafted) => void }) {
-  const d = useDraft(onDraft);
+export function DraftPanel({
+  kind,
+  onDraft,
+}: {
+  readonly kind: Kind;
+  readonly onDraft: (drafted: Drafted) => void;
+}) {
+  const d = useDraft(kind, onDraft);
   return (
     <section className="flex w-full flex-col gap-2 text-left">
       <h2 className="eyebrow">Draft with AI</h2>
@@ -121,7 +147,7 @@ export function DraftPanel({ onDraft }: { readonly onDraft: (drafted: Drafted) =
           className="ask__input"
           value={d.thing}
           aria-label="What should the puzzle be?"
-          placeholder="What should it be? Leave empty for a suggestion"
+          placeholder={PLACEHOLDERS[kind].thing}
           onChange={(event) => {
             d.setThing(event.target.value);
           }}
@@ -134,7 +160,7 @@ export function DraftPanel({ onDraft }: { readonly onDraft: (drafted: Drafted) =
         className="input"
         value={d.notes}
         aria-label="Notes for the AI"
-        placeholder="Notes for the AI (optional), e.g. mention it moved in 2024"
+        placeholder={PLACEHOLDERS[kind].notes}
         onChange={(event) => {
           d.setNotes(event.target.value);
         }}

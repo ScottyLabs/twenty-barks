@@ -1,6 +1,8 @@
 import { decide, normalize, type Reply } from "./ask.ts";
 import type { Judge } from "./jev.ts";
+import type { Secret } from "./secret.ts";
 import type { Game, HistoryRow, Puzzle } from "./store.ts";
+import { WORLD_RULES } from "./world.ts";
 
 export const QUESTION_LIMIT = 20;
 /** Puzzles change at midnight on campus. */
@@ -29,9 +31,21 @@ export interface GameView {
   readonly finished: boolean;
   readonly questionsLeft: number;
   readonly answer: string | null;
+  /** Where a world answer is, once the game is over, for the globe to fly to. */
+  readonly place: { readonly name: string; readonly lat: number; readonly lon: number } | null;
+}
+
+/** What Jev judges a puzzle from. World puzzles also get the rules every world answer is judged by. */
+export function secretOfPuzzle(puzzle: Puzzle): Secret {
+  return {
+    name: puzzle.name,
+    aliases: puzzle.aliases,
+    facts: puzzle.game === "world" ? [...puzzle.facts, ...WORLD_RULES] : puzzle.facts,
+  };
 }
 
 export function viewOf(game: Game, puzzle: Puzzle): GameView {
+  const located = game.finished && puzzle.lat !== null && puzzle.lon !== null;
   return {
     id: game.id,
     day: game.day,
@@ -40,6 +54,7 @@ export function viewOf(game: Game, puzzle: Puzzle): GameView {
     finished: game.finished,
     questionsLeft: QUESTION_LIMIT - game.turns.length,
     answer: game.finished ? puzzle.name : null,
+    place: located ? { name: puzzle.name, lat: puzzle.lat ?? 0, lon: puzzle.lon ?? 0 } : null,
   };
 }
 
@@ -62,7 +77,7 @@ export async function play(
     const reply = { verdict: before.verdict, reply: `You already asked that one. No bone used.` };
     return { game, reply, counted: false };
   }
-  const secret = { name: puzzle.name, aliases: puzzle.aliases, facts: puzzle.facts };
+  const secret = secretOfPuzzle(puzzle);
   const earlier = game.turns.flatMap((turn) =>
     turn.verdict === "correct" ? [] : [{ question: turn.question, answer: turn.verdict }],
   );

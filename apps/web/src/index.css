@@ -146,6 +146,37 @@ body {
   justify-self: end;
 }
 
+/* The two games, as tabs along the bottom of the header: the open one is underlined in ink. */
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 1.25rem;
+}
+.tab {
+  display: flex;
+  align-items: center;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-muted);
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+}
+.tab:hover {
+  color: var(--color-ink);
+}
+.tab[aria-current="page"] {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+}
+.tab:focus-visible {
+  outline: 2px solid #4f6cf0;
+  outline-offset: 2px;
+}
+
 .bark {
   display: block;
   overflow: visible;

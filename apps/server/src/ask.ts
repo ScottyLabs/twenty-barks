@@ -119,7 +119,10 @@ function near(words: readonly string[], alias: string): boolean {
 
 /** Whether the question names the answer, typos allowed. Jev must still read it as a guess at the answer itself, so "is it a hall?" does not win when the answer is the Mall. */
 function mentions(secret: Secret, question: string): boolean {
+  // Accents are dropped, so "São Paulo" names "sao paulo".
   const words = normalize(question)
+    .normalize("NFD")
+    .replaceAll(/\p{M}/gu, "")
     .replaceAll(/[^a-z0-9]+/gu, " ")
     .split(" ")
     .filter((word) => word !== "");

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { at, num, sendJson, str, type Puzzle } from "../server.ts";
+import { at, type Kind, num, sendJson, str, type Puzzle } from "../server.ts";
 
 /** A puzzle as typed into the form. An empty day means the next free one. */
 export interface Draft {
@@ -7,9 +7,12 @@ export interface Draft {
   readonly name: string;
   readonly aliases: string;
   readonly facts: string;
+  /** Where a world puzzle is, as typed. */
+  readonly lat: string;
+  readonly lon: string;
 }
 
-export const EMPTY: Draft = { day: "", name: "", aliases: "", facts: "" };
+export const EMPTY: Draft = { day: "", name: "", aliases: "", facts: "", lat: "", lon: "" };
 
 export function draftOf(puzzle: Puzzle): Draft {
   return {
@@ -17,11 +20,65 @@ export function draftOf(puzzle: Puzzle): Draft {
     name: puzzle.name,
     aliases: puzzle.aliases.join(", "),
     facts: puzzle.facts.join("\n"),
+    lat: puzzle.lat === null ? "" : String(puzzle.lat),
+    lon: puzzle.lon === null ? "" : String(puzzle.lon),
   };
 }
 
 export function bodyOf(draft: Draft) {
-  return { name: draft.name, aliases: draft.aliases.split(","), facts: draft.facts.split("\n") };
+  return {
+    name: draft.name,
+    aliases: draft.aliases.split(","),
+    facts: draft.facts.split("\n"),
+    lat: draft.lat,
+    lon: draft.lon,
+  };
+}
+
+/** The admin API for one game. */
+export const adminPath = (path: string, kind: Kind): string =>
+  kind === "world" ? `${path}?game=world` : path;
+
+/** A map of where the typed coordinates point, to check them by eye. */
+function mapHref(draft: Draft): string | null {
+  const lat = Number(draft.lat);
+  const lon = Number(draft.lon);
+  return draft.lat.trim() === "" || draft.lon.trim() === "" || Number.isNaN(lat + lon)
+    ? null
+    : `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=13/${lat}/${lon}`;
+}
+
+function Where({
+  draft,
+  set,
+}: {
+  readonly draft: Draft;
+  readonly set: (key: keyof Draft) => (value: string) => void;
+}) {
+  const href = mapHref(draft);
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label="Latitude"
+          hint="North is positive, like 48.858"
+          value={draft.lat}
+          onChange={set("lat")}
+        />
+        <TextField
+          label="Longitude"
+          hint="East is positive, like 2.294"
+          value={draft.lon}
+          onChange={set("lon")}
+        />
+      </div>
+      {href !== null && (
+        <a className="text-sm" href={href} target="_blank" rel="noreferrer">
+          Check it on a map
+        </a>
+      )}
+    </div>
+  );
 }
 
 function TextField({
@@ -72,19 +129,29 @@ function Actions({ onDelete, status }: { readonly onDelete: () => void; readonly
   );
 }
 
-export function Editor({
-  draft,
-  onChange,
-  onSave,
-  onDelete,
-  status,
-}: {
+/** What each game's answer and winning guesses look like, as examples under the fields. */
+const HINTS: Readonly<Record<Kind, { name: string; aliases: string }>> = {
+  campus: {
+    name: 'Shown when the game ends, like "the Fence".',
+    aliases: "Comma-separated words a winning guess must contain, like: fence",
+  },
+  world: {
+    name: 'Shown when the game ends, like "Kyoto, Japan" or "the Eiffel Tower".',
+    aliases:
+      "Comma-separated names a winning guess must contain, in plain letters, like: eiffel tower, tour eiffel",
+  },
+};
+
+interface EditorProps {
+  readonly kind: Kind;
   readonly draft: Draft;
   readonly onChange: (draft: Draft) => void;
   readonly onSave: () => void;
   readonly onDelete: () => void;
   readonly status: string;
-}) {
+}
+
+export function Editor({ kind, draft, onChange, onSave, onDelete, status }: EditorProps) {
   const set = (key: keyof Draft) => (value: string) => {
     onChange({ ...draft, [key]: value });
   };
@@ -100,14 +167,15 @@ export function Editor({
         <TextField label="Day" type="date" value={draft.day} onChange={set("day")} />
         <TextField
           label="Answer"
-          hint='Shown when the game ends, like "the Fence".'
+          hint={HINTS[kind].name}
           value={draft.name}
           onChange={set("name")}
         />
       </div>
+      {kind === "world" && <Where draft={draft} set={set} />}
       <TextField
         label="Guesses that win"
-        hint="Comma-separated words a winning guess must contain, like: fence"
+        hint={HINTS[kind].aliases}
         value={draft.aliases}
         onChange={set("aliases")}
       />
@@ -142,7 +210,7 @@ function describe(body: unknown): string {
 }
 
 /** Ask a question against the facts in the form, before anyone plays them. */
-export function Tryout({ draft }: { readonly draft: Draft }) {
+export function Tryout({ kind, draft }: { readonly kind: Kind; readonly draft: Draft }) {
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState("");
   return (
@@ -151,7 +219,10 @@ export function Tryout({ draft }: { readonly draft: Draft }) {
       onSubmit={(event) => {
         event.preventDefault();
         setResult("Asking Jev...");
-        void sendJson("/api/admin/try", "POST", { ...bodyOf(draft), question }).then(({ body }) => {
+        void sendJson(adminPath("/api/admin/try", kind), "POST", {
+          ...bodyOf(draft),
+          question,
+        }).then(({ body }) => {
           setResult(describe(body));
         });
       }}
@@ -161,7 +232,7 @@ export function Tryout({ draft }: { readonly draft: Draft }) {
         <input
           className="ask__input"
           value={question}
-          placeholder="Is it outside?"
+          placeholder={kind === "world" ? "Is it in Europe?" : "Is it outside?"}
           onChange={(event) => {
             setQuestion(event.target.value);
           }}

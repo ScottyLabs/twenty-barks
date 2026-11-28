@@ -55,6 +55,8 @@ export interface GameView {
   readonly finished: boolean;
   readonly questionsLeft: number;
   readonly answer: string | null;
+  /** Where a world answer is, once the game is over. */
+  readonly place: { readonly name: string; readonly lat: number; readonly lon: number } | null;
 }
 
 export interface Today {
@@ -63,11 +65,31 @@ export interface Today {
   readonly game: GameView | null;
 }
 
+/** The two games: the daily CMU puzzle, and the daily place somewhere in the world. */
+export type Kind = "campus" | "world";
+
+/** Each game's daily routes. */
+export const TODAY: Readonly<Record<Kind, string>> = {
+  campus: "/api/today",
+  world: "/api/world/today",
+};
+
 export interface Puzzle {
   readonly day: string;
   readonly name: string;
   readonly aliases: readonly string[];
   readonly facts: readonly string[];
+  readonly lat: number | null;
+  readonly lon: number | null;
+}
+
+const numOrNull = (value: unknown): number | null => (typeof value === "number" ? value : null);
+
+function placeOf(value: unknown): GameView["place"] {
+  const name = str(at(value, "name"));
+  const lat = numOrNull(at(value, "lat"));
+  const lon = numOrNull(at(value, "lon"));
+  return name === null || lat === null || lon === null ? null : { name, lat, lon };
 }
 
 function turnOf(value: unknown): DailyTurn | null {
@@ -93,6 +115,7 @@ export function gameOf(value: unknown): GameView | null {
     finished: at(value, "finished") === true,
     questionsLeft: num(at(value, "questionsLeft")),
     answer: str(at(value, "answer")),
+    place: placeOf(at(value, "place")),
   };
 }
 
@@ -102,6 +125,8 @@ export function puzzleOf(value: unknown): Puzzle {
     name: str(at(value, "name")) ?? "",
     aliases: strings(at(value, "aliases")),
     facts: strings(at(value, "facts")),
+    lat: numOrNull(at(value, "lat")),
+    lon: numOrNull(at(value, "lon")),
   };
 }
 
@@ -144,9 +169,9 @@ export async function fetchMe(): Promise<Me> {
   };
 }
 
-export async function fetchToday(carried: string | null): Promise<Today> {
+export async function fetchToday(carried: string | null, kind: Kind = "campus"): Promise<Today> {
   const query = carried === null ? "" : `?game=${encodeURIComponent(carried)}`;
-  const { body } = await getJson(`/api/today${query}`);
+  const { body } = await getJson(`${TODAY[kind]}${query}`);
   return {
     day: str(at(body, "day")) ?? "",
     puzzle: at(body, "puzzle") === true,

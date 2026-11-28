@@ -5,6 +5,9 @@ import { campusDay, play, standingOf, statsOf } from "./game.ts";
 import { at, fakeOidc, odds, signIn, testApp } from "./testing.ts";
 
 const FENCE = {
+  game: "campus" as const,
+  lat: null,
+  lon: null,
   name: "the Fence",
   aliases: ["fence"],
   facts: ["A painted fence on the Cut."],
@@ -125,6 +128,49 @@ await test("only listed admins see the admin API, and others are told it does no
     (await other.request("/api/admin/puzzles", { headers: { cookie: theirs } })).status,
     404,
   );
+});
+
+await test("the world game has its own daily place, set by an admin with where it is", async () => {
+  const told: string[][] = [];
+  const { app } = await withPuzzle({
+    judge: (secret, question) => {
+      told.push([...secret.facts]);
+      return Promise.resolve(odds({ yes: 1, guessed: /eif+el/iu.test(question) ? 0.95 : 0 }));
+    },
+  });
+  assert.equal(at(await json(await app.request("/api/world/today")), "puzzle"), false);
+  const cookie = await signIn(app);
+  const save = (body: unknown) =>
+    app.request("/api/admin/puzzles/2026-11-18?game=world", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify(body),
+    });
+  const tower = { name: "the Eiffel Tower", aliases: ["eiffel tower"], facts: ["In Paris."] };
+  assert.equal((await save(tower)).status, 400);
+  assert.equal((await save({ ...tower, lat: 48.858, lon: 2.294 })).status, 200);
+  const worlds = await json(
+    await app.request("/api/admin/puzzles?game=world", { headers: { cookie } }),
+  );
+  assert.equal(at(worlds, "puzzles", "length"), 1);
+  // The campus puzzle for the same day is untouched.
+  const campus = await json(await app.request("/api/admin/puzzles", { headers: { cookie } }));
+  assert.equal(at(campus, "puzzles", "0", "name"), "the Fence");
+
+  assert.equal(at(await json(await app.request("/api/world/today")), "puzzle"), true);
+  const first = await json(
+    await app.request("/api/world/today/ask", post("", { question: "is it in europe" })),
+  );
+  assert.equal(at(first, "game", "place"), null);
+  assert.ok(told[0]?.some((fact) => fact.includes('"America" on its own')));
+  const won = await json(
+    await app.request(
+      "/api/world/today/ask",
+      post("", { question: "is it the eifel tower", gameId: at(first, "game", "id") }),
+    ),
+  );
+  assert.equal(at(won, "verdict"), "correct");
+  assert.deepEqual(at(won, "game", "place"), { name: "the Eiffel Tower", lat: 48.858, lon: 2.294 });
 });
 
 const row = (day: string, won = true) => ({ day, name: "x", questions: 5, won });

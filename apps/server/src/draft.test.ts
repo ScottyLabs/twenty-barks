@@ -10,6 +10,8 @@ const DRAFT = {
   facts: ["A race at Spring Carnival.", "It is outdoors."],
   check: ["Races began around 1920."],
   questions: ["Is it outside?", "Can you eat it?"],
+  lat: null,
+  lon: null,
 };
 
 await test("a draft is read out of the model's reply, even inside a code fence", () => {
@@ -36,6 +38,7 @@ await test("the drafter asks the gateway's chat endpoint, passing past answers a
     "mid",
     fakeFetch,
   )({
+    game: "campus",
     thing: "",
     notes: "",
     past: ["the Fence"],
@@ -44,6 +47,32 @@ await test("the drafter asks the gateway's chat endpoint, passing past answers a
   assert.equal(seen[0], "https://gateway.test/v1/chat/completions");
   assert.match(seen[1] ?? "", /Past answers: the Fence/u);
   assert.match(seen[1] ?? "", /"model":"mid"/u);
+  assert.match(seen[1] ?? "", /Carnegie Mellon/u);
+});
+
+await test("a world draft is written by its own prompt and says where the place is", async () => {
+  const seen: string[] = [];
+  const kyoto = { ...DRAFT, name: "Kyoto, Japan", aliases: ["kyoto"], lat: 35.01, lon: 135.77 };
+  const fakeFetch: typeof fetch = (_input, init) => {
+    seen.push(typeof init?.body === "string" ? init.body : "");
+    return Promise.resolve(
+      Response.json({ choices: [{ message: { content: JSON.stringify(kyoto) } }] }),
+    );
+  };
+  const draft = await gatewayDrafter(
+    "https://gateway.test",
+    "k",
+    "mid",
+    fakeFetch,
+  )({
+    game: "world",
+    thing: "",
+    notes: "",
+    past: [],
+  });
+  assert.match(seen[0] ?? "", /somewhere on Earth/u);
+  assert.deepEqual([draft.lat, draft.lon], [35.01, 135.77]);
+  assert.equal(parseDraft(JSON.stringify({ ...kyoto, lat: 200 })).lat, null);
 });
 
 /** Says no to anything about eating, and yes to everything else. */
